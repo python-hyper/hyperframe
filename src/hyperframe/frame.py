@@ -940,9 +940,10 @@ class ExtensionFrame(Frame):
         self.type = type
         self.flag_byte = flag_byte
         self.body = body
+        self.body_len = len(body)
 
     def _body_repr(self) -> str:
-        return f"type={self.type}, flag_byte={self.flag_byte}, body={_raw_data_repr(self.body)}"
+        return f"type={self.type}, flag_byte={self.flag_byte}, body_len={self.body_len}, body={_raw_data_repr(self.body)}"
 
     def parse_flags(self, flag_byte: int) -> None:  # type: ignore
         """
@@ -956,8 +957,8 @@ class ExtensionFrame(Frame):
 
     def serialize(self, max_size: int = FRAME_MAX_ALLOWED_LEN) -> bytes:
         """Serialize the extension body and its original flag byte."""
+        self.body_len = len(self.body)
         return self._serialize(self.body, self.flag_byte, max_size)
-
 
 
 def _raw_data_repr(data: bytes | None) -> str:
