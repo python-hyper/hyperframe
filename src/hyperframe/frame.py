@@ -151,21 +151,24 @@ class Frame:
 
         return self.flags
 
-    def serialize(self) -> bytes:
+    def serialize(self, max_size: int = FRAME_MAX_ALLOWED_LEN) -> bytes:
         """
-        Convert a frame into a bytestring, representing the serialized form of
-        the frame.
+        Serialize the frame, optionally limiting its body to the peer's
+        negotiated maximum size. The 24-bit wire limit always applies.
         """
         body = self.serialize_body()
-        self.body_len = len(body)
-
-        # Build the common frame header.
-        # First, get the flags.
         flags = 0
-
         for flag, flag_bit in self.defined_flags:
             if flag in self.flags:
                 flags |= flag_bit
+        return self._serialize(body, flags, max_size)
+
+    def _serialize(self, body: bytes, flags: int, max_size: int) -> bytes:
+        self.body_len = len(body)
+        limit = min(max_size, FRAME_MAX_ALLOWED_LEN)
+        if self.body_len > limit:
+            msg = f"Frame body exceeds maximum allowed length: {self.body_len} > {limit}"
+            raise InvalidFrameError(msg)
 
         header = _STRUCT_HBBBL.pack(
             (self.body_len >> 8) & 0xFFFF,  # Length spread over top 24 bits
@@ -919,26 +922,10 @@ class ExtensionFrame(Frame):
         self.body = data.tobytes()
         self.body_len = len(data)
 
-    def serialize(self) -> bytes:
-        """
-        A broad override of the serialize method that ensures that the data
-        comes back out exactly as it came in. This should not be used in most
-        user code: it exists only as a helper method if frames need to be
-        reconstituted.
-        """
-        # Build the frame header.
-        # First, get the flags.
-        flags = self.flag_byte
+    def serialize(self, max_size: int = FRAME_MAX_ALLOWED_LEN) -> bytes:
+        """Serialize the extension body and its original flag byte."""
+        return self._serialize(self.body, self.flag_byte, max_size)
 
-        header = _STRUCT_HBBBL.pack(
-            (self.body_len >> 8) & 0xFFFF,  # Length spread over top 24 bits
-            self.body_len & 0xFF,
-            self.type,
-            flags,
-            self.stream_id & 0x7FFFFFFF,  # mask off the reserved bit, RFC 9113, Section 4.1
-        )
-
-        return header + self.body
 
 
 def _raw_data_repr(data: bytes | None) -> str:
