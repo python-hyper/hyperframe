@@ -7,18 +7,22 @@ dev
 **API Changes (Backward Compatible)**
 
 - Setting Identifier are now correctly serialized as 16-bit values, instead of 8-bit.
-- GoAwayFrame and WindowUpdateFrame now correctly mask off the reserved bit during
-  parsing and serialization of stream IDs and window increments, as per RFC 9113,
-  Sections 6.8 and 6.9.
+- PushPromiseFrame, GoAwayFrame and WindowUpdateFrame now correctly mask off the
+  reserved bit during parsing and serialization of stream IDs and window increments,
+  as per RFC 9113, Sections 4.1, 6.6, 6.8 and 6.9.
 - Support for Python 3.14 has been added.
+- Support for Python 3.15 has been added.
 
 **API Changes (Backward Incompatible)**
 
 - Support for PyPy 3.9 has been removed.
 - Support for Python 3.9 has been removed.
+- Support for Python 3.10 has been removed.
 
 **Bugfixes**
 
+- Reject nonempty SETTINGS with ACK even when flags are supplied as an iterator
+  or generator.
 - Omit configured padding from DATA, HEADERS, and PUSH_PROMISE frames when the
   PADDED flag is unset.
 

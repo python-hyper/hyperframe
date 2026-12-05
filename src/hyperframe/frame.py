@@ -447,7 +447,7 @@ class SettingsFrame(Frame):
     def __init__(self, stream_id: int = 0, settings: dict[int, int] | None = None, **kwargs: Any) -> None:
         super().__init__(stream_id, **kwargs)
 
-        if settings and "ACK" in kwargs.get("flags", ()):
+        if settings and "ACK" in self.flags:
             msg = "Settings must be empty if ACK flag is set."
             raise InvalidDataError(msg)
 
@@ -517,7 +517,7 @@ class PushPromiseFrame(Padding, Frame):
         padding_data = self.serialize_padding_data()
         # 2026-10-11: Padding is payload unless the PADDED flag describes it.
         padding = b"\0" * self.pad_length if "PADDED" in self.flags else b""
-        data = _STRUCT_L.pack(self.promised_stream_id)
+        data = _STRUCT_L.pack(self.promised_stream_id & 0x7FFFFFFF) # mask off the reserved bit, RFC 9113, Section 6.6
         return b"".join([padding_data, data, self.data, padding])
 
     def parse_body(self, data: memoryview) -> None:
@@ -530,6 +530,9 @@ class PushPromiseFrame(Padding, Frame):
         except struct.error as err:
             msg = "Invalid PUSH_PROMISE body"
             raise InvalidFrameError(msg) from err
+
+        # mask off the reserved bit, RFC 9113, Section 6.6
+        self.promised_stream_id &= 0x7FFFFFFF
 
         self.data = (
             data[padding_data_length + 4:len(data)-self.pad_length].tobytes()
