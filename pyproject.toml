@@ -20,7 +20,7 @@ maintainers = [
   { name = "Thomas Kriechbaumer", email = "thomas@kriechbaumer.name" },
 ]
 
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = []
 dynamic = ["version"]
 
@@ -31,11 +31,11 @@ classifiers = [
   "Programming Language :: Python",
   "Programming Language :: Python :: 3 :: Only",
   "Programming Language :: Python :: 3",
-  "Programming Language :: Python :: 3.10",
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
   "Programming Language :: Python :: 3.14",
+  "Programming Language :: Python :: 3.15",
   "Programming Language :: Python :: Implementation :: CPython",
 ]
 
@@ -72,7 +72,7 @@ packaging = [
 ]
 
 docs = [
-  "sphinx>=9.1.0,<10",
+  'sphinx>=9.1.0,<10 ; python_version >= "3.12"',
 ]
 
 [tool.setuptools.packages.find]
@@ -92,7 +92,7 @@ ignore = [
 
 [tool.ruff]
 line-length = 150
-target-version = "py314"
+target-version = "py311"
 format.preview = true
 format.docstring-code-line-length = 100
 format.docstring-code-format = true
@@ -147,15 +147,15 @@ source = [
 
 [tool.tox]
 min_version = "4.23.2"
-env_list = [ "py310", "py311", "py312", "py313", "py314", "lint", "docs", "packaging" ]
+env_list = [ "py311", "py312", "py313", "py314", "py315", "lint", "docs", "packaging" ]
 
 [tool.tox.gh-actions]
 python = """
-  3.10: py310, h2spec, lint, packaging
   3.11: py311
   3.12: py312
-  3.13: py313, docs
+  3.13: py313
   3.14: py314
+  3.15: py315, lint, docs, packaging
 """
 
 [tool.tox.env_run_base]
@@ -175,6 +175,7 @@ commands = [
 ]
 
 [tool.tox.env.docs]
+base_python = ["python3.15"]
 dependency_groups = ["docs"]
 allowlist_externals = ["make"]
 changedir = "{toxinidir}/docs"
@@ -184,7 +185,7 @@ commands = [
 ]
 
 [tool.tox.env.packaging]
-base_python = ["python3.10"]
+base_python = ["python3.15"]
 dependency_groups = ["packaging"]
 allowlist_externals = ["rm"]
 commands = [
@@ -195,7 +196,7 @@ commands = [
 ]
 
 [tool.tox.env.publish]
-base_python = ["python3.10"]
+base_python = ["python3.15"]
 dependency_groups = ["packaging"]
 allowlist_externals = ["twine"]
 commands = [
