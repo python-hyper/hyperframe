@@ -6,6 +6,8 @@ dev
 
 **API Changes (Backward Compatible)**
 
+- ``Frame.serialize(max_size=...)`` accepts a negotiated maximum frame body
+  length, including for extension frames. The default is the 24-bit wire limit.
 - Setting Identifier are now correctly serialized as 16-bit values, instead of 8-bit.
 - PushPromiseFrame, GoAwayFrame and WindowUpdateFrame now correctly mask off the
   reserved bit during parsing and serialization of stream IDs and window increments,
@@ -21,6 +23,8 @@ dev
 
 **Bugfixes**
 
+- Reject oversized frame bodies in ``Frame.serialize()`` instead of silently
+  truncating their 24-bit serialized length.
 - Reject nonempty SETTINGS with ACK even when flags are supplied as an iterator
   or generator.
 
