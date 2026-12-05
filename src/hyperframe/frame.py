@@ -301,11 +301,18 @@ class DataFrame(Padding, Frame):
 
     def serialize_body(self) -> bytes:
         padding_data = self.serialize_padding_data()
-        # 2026-10-11: Padding is payload unless the PADDED flag describes it.
-        padding = b"\0" * self.pad_length if "PADDED" in self.flags else b""
         if isinstance(self.data, memoryview):
             self.data = self.data.tobytes()
-        return b"".join([padding_data, self.data, padding])
+
+        if not padding_data:
+            if type(self.data) is bytes:
+                return self.data
+
+            # Join the buffer so the frame header uses its actual length.
+            return b"".join((self.data,))
+
+        padding = b"\0" * self.pad_length
+        return b"".join((padding_data, self.data, padding))
 
     def parse_body(self, data: memoryview) -> None:
         padding_data_length = self.parse_padding_data(data)
@@ -515,10 +522,13 @@ class PushPromiseFrame(Padding, Frame):
 
     def serialize_body(self) -> bytes:
         padding_data = self.serialize_padding_data()
-        # 2026-10-11: Padding is payload unless the PADDED flag describes it.
-        padding = b"\0" * self.pad_length if "PADDED" in self.flags else b""
         data = _STRUCT_L.pack(self.promised_stream_id & 0x7FFFFFFF) # mask off the reserved bit, RFC 9113, Section 6.6
-        return b"".join([padding_data, data, self.data, padding])
+
+        if not padding_data:
+            return b"".join((data, self.data))
+
+        padding = b"\0" * self.pad_length
+        return b"".join((padding_data, data, self.data, padding))
 
     def parse_body(self, data: memoryview) -> None:
         padding_data_length = self.parse_padding_data(data)
@@ -746,15 +756,20 @@ class HeadersFrame(Padding, Priority, Frame):
 
     def serialize_body(self) -> bytes:
         padding_data = self.serialize_padding_data()
-        # 2026-10-11: Padding is payload unless the PADDED flag describes it.
-        padding = b"\0" * self.pad_length if "PADDED" in self.flags else b""
 
         if "PRIORITY" in self.flags:
             priority_data = self.serialize_priority_data()
         else:
             priority_data = b""
 
-        return b"".join([padding_data, priority_data, self.data, padding])
+        if not padding_data:
+            if not priority_data and type(self.data) is bytes:
+                return self.data
+
+            return b"".join((priority_data, self.data))
+
+        padding = b"\0" * self.pad_length
+        return b"".join((padding_data, priority_data, self.data, padding))
 
     def parse_body(self, data: memoryview) -> None:
         padding_data_length = self.parse_padding_data(data)

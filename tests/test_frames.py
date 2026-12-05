@@ -108,10 +108,6 @@ class TestGeneralFrameBehaviour:
         captured = capsys.readouterr()
         assert captured.out.strip() == "DataFrame(stream_id=1, flags=['END_STREAM']): <hex:7465737464617461>"
 
-    def test_cannot_parse_invalid_frame_header(self):
-        with pytest.raises(InvalidFrameError):
-            Frame.parse_frame_header(b'\x00\x00\x08\x00\x01\x00\x00\x00')
-
     @pytest.mark.parametrize('frame_type', [DataFrame, HeadersFrame, PushPromiseFrame])
     @pytest.mark.parametrize('pad_length', [0, 1, 255])
     @pytest.mark.parametrize('remove_flag', [False, True])
@@ -142,6 +138,31 @@ class TestGeneralFrameBehaviour:
         decoded = decode_frame(f.serialize())
         assert decoded.data == b'hello'
         assert decoded.pad_length == pad_length
+
+    @pytest.mark.parametrize('frame_type', [DataFrame, HeadersFrame])
+    def test_unpadded_frames_reuse_exact_bytes(self, frame_type):
+        data = b'abc'
+        f = frame_type(1, data=data, pad_length=1)
+
+        assert f.serialize_body() is data
+
+    @pytest.mark.parametrize('frame_type', [DataFrame, HeadersFrame])
+    def test_unpadded_frames_use_buffer_length_for_bytes_subclasses(self, frame_type):
+        class BytesWithCustomLength(bytes):
+            def __len__(self) -> int:
+                return 0
+
+        f = frame_type(1, data=BytesWithCustomLength(b'abc'))
+
+        wire = f.serialize()
+        _, length = Frame.parse_frame_header(wire[:9])
+
+        assert length == 3
+        assert wire[9:] == b'abc'
+
+    def test_cannot_parse_invalid_frame_header(self):
+        with pytest.raises(InvalidFrameError):
+            Frame.parse_frame_header(b'\x00\x00\x08\x00\x01\x00\x00\x00')
 
 
 class TestDataFrame:
