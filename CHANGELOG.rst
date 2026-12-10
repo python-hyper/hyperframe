@@ -23,6 +23,8 @@ dev
 
 **Bugfixes**
 
+- Mask ``depends_on`` to 31 bits when serializing priority data, so a high
+  bit set on the stream dependency no longer flips the exclusive flag.
 - Reject oversized frame bodies in ``Frame.serialize()`` instead of silently
   truncating their 24-bit serialized length.
 - Reject nonempty SETTINGS with ACK even when flags are supplied as an iterator
