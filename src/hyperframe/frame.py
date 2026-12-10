@@ -262,7 +262,9 @@ class Priority:
 
     def serialize_priority_data(self) -> bytes:
         return _STRUCT_LB.pack(
-            self.depends_on + (0x80000000 if self.exclusive else 0),
+            # The stream dependency is a 31-bit stream identifier, mask it so it
+            # can't spill into the exclusive bit, RFC 9113, Sections 6.2 and 6.3
+            (self.depends_on & 0x7FFFFFFF) | (0x80000000 if self.exclusive else 0),
             self.stream_weight,
         )
 
