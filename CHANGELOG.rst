@@ -23,6 +23,8 @@ dev
 
 **Bugfixes**
 
+- Reject PUSH_PROMISE frames whose promised stream ID equals the associated
+  stream ID, since the promised stream must be idle.
 - Reject oversized frame bodies in ``Frame.serialize()`` instead of silently
   truncating their 24-bit serialized length.
 - Reject nonempty SETTINGS with ACK even when flags are supplied as an iterator
