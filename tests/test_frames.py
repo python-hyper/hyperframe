@@ -373,6 +373,20 @@ class TestPriorityFrame:
         assert f.exclusive is True
         assert f.body_len == 5
 
+    def test_priority_frame_depends_on_high_bit_is_masked(self):
+        # depends_on is a 31-bit field: a high bit set by the caller must
+        # not silently flip the exclusive flag on serialization
+        # (RFC 9113 Section 6.3), mirroring the masking of every other
+        # 31-bit field in this module.
+        f = PriorityFrame(1)
+        f.depends_on = 0x80000004
+        f.stream_weight = 64
+        f.exclusive = False
+
+        decoded = decode_frame(f.serialize())
+        assert decoded.exclusive is False
+        assert decoded.depends_on == 4
+
     def test_priority_frame_invalid(self):
         with pytest.raises(InvalidFrameError):
             decode_frame(
