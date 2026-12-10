@@ -363,6 +363,19 @@ class TestPriorityFrame:
 
         assert f.serialize() == self.payload
 
+    def test_priority_frame_masks_reserved_bit_of_dependency(self):
+        f = PriorityFrame(1)
+        f.depends_on = 0x80000004
+        f.stream_weight = 64
+
+        # The exclusive bit must stay unset.
+        assert f.serialize() == (
+            b'\x00\x00\x05\x02\x00\x00\x00\x00\x01\x00\x00\x00\x04\x40'
+        )
+
+        f.exclusive = True
+        assert f.serialize() == self.payload
+
     def test_priority_frame_with_all_data_parses_properly(self):
         f = decode_frame(self.payload)
 
@@ -945,6 +958,18 @@ class TestHeadersFrame:
         f.exclusive = True
 
         assert f.serialize() == s
+
+    def test_headers_frame_masks_reserved_bit_of_dependency(self):
+        s = (
+            b'\x00\x00\x05\x01\x20\x00\x00\x00\x01' +
+            b'\x00\x00\x00\x04\x40'
+        )
+        f = HeadersFrame(1, flags=['PRIORITY'])
+        f.depends_on = 0x80000004
+        f.stream_weight = 64
+
+        assert f.serialize() == s
+        assert decode_frame(s).exclusive is False
 
     def test_headers_frame_with_invalid_padding_fails_to_parse(self):
         # This frame has a padding length of 6 bytes, but a total length of

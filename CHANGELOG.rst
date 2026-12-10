@@ -29,6 +29,9 @@ dev
   or generator.
 - Omit configured padding from DATA, HEADERS, and PUSH_PROMISE frames when the
   PADDED flag is unset.
+- Mask off the reserved bit of the stream dependency when serializing PRIORITY
+  and HEADERS frames, so a ``depends_on`` of 2**31 or more no longer sets the
+  exclusive flag or fails with ``struct.error``.
 
 6.1.0 (2025-01-22)
 ------------------
