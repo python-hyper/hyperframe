@@ -556,6 +556,13 @@ class PushPromiseFrame(Padding, Frame):
             msg = f"Invalid PUSH_PROMISE promised stream id: {self.promised_stream_id}"
             raise InvalidDataError(msg)
 
+        if self.promised_stream_id == self.stream_id:
+            # The promised stream must be idle; the associated stream
+            # already exists, so it cannot be promised (RFC 9113,
+            # Sections 5.1.1 and 6.6).
+            msg = f"Invalid PUSH_PROMISE promised stream id: {self.promised_stream_id}"
+            raise InvalidDataError(msg)
+
         if self.pad_length and self.pad_length >= self.body_len:
             msg = "Padding is too long."
             raise InvalidPaddingError(msg)

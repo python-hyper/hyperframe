@@ -642,6 +642,13 @@ class TestPushPromiseFrame:
         with pytest.raises(InvalidDataError):
             decode_frame(data)
 
+    def test_push_promise_frame_promised_id_equal_to_stream_id_rejected(self):
+        # The promised stream must be idle (RFC 9113 Sections 5.1.1, 6.6);
+        # the associated stream already exists, so promising it is invalid.
+        data = PushPromiseFrame(2, 2).serialize()
+        with pytest.raises(InvalidDataError):
+            decode_frame(data)
+
     def test_short_push_promise_errors(self):
         s = (
             b'\x00\x00\x0F\x05\x04\x00\x00\x00\x01' +
