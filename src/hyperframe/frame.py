@@ -490,6 +490,23 @@ class SettingsFrame(Frame):
             self.settings[name] = value
             body_len += 6
 
+        # RFC 9113 Section 6.5.2 bounds the values of known settings.
+        # Duplicate identifiers collapse above (last value wins), so
+        # validate the resulting settings.
+        for name, value in self.settings.items():
+            if name == self.ENABLE_PUSH and value not in (0, 1):
+                msg = f"Invalid SETTINGS_ENABLE_PUSH value: {value}"
+                raise InvalidDataError(msg)
+            if name == self.INITIAL_WINDOW_SIZE and value > 0x7FFFFFFF:
+                msg = f"Invalid SETTINGS_INITIAL_WINDOW_SIZE value: {value}"
+                raise InvalidDataError(msg, error_code=0x3)  # FLOW_CONTROL_ERROR
+            if name == self.MAX_FRAME_SIZE and not 16384 <= value <= 16777215:
+                msg = f"Invalid SETTINGS_MAX_FRAME_SIZE value: {value}"
+                raise InvalidDataError(msg)
+            if name == self.ENABLE_CONNECT_PROTOCOL and value not in (0, 1):
+                msg = f"Invalid SETTINGS_ENABLE_CONNECT_PROTOCOL value: {value}"
+                raise InvalidDataError(msg)
+
         self.body_len = body_len
 
 

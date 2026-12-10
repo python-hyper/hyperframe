@@ -23,6 +23,9 @@ dev
 
 **Bugfixes**
 
+- Reject out-of-range values for known SETTINGS identifiers on parse
+  (``ENABLE_PUSH``, ``INITIAL_WINDOW_SIZE``, ``MAX_FRAME_SIZE``, and
+  ``ENABLE_CONNECT_PROTOCOL``), per RFC 9113 Section 6.5.2.
 - Reject oversized frame bodies in ``Frame.serialize()`` instead of silently
   truncating their 24-bit serialized length.
 - Reject nonempty SETTINGS with ACK even when flags are supplied as an iterator

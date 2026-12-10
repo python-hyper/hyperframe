@@ -528,6 +528,63 @@ class TestSettingsFrame:
                 b'\x00\x00\x2A\x04\x00\x00\x00\x00\x00\xFF\xFF\xFF\xFF'
             )
 
+    @pytest.mark.parametrize(
+        'setting,value,error_code',
+        [
+            # ENABLE_PUSH must be 0 or 1 (RFC 9113 Section 6.5.2).
+            (SettingsFrame.ENABLE_PUSH, 2, 0x1),
+            # INITIAL_WINDOW_SIZE must not exceed 2^31 - 1
+            # (FLOW_CONTROL_ERROR, 0x3).
+            (SettingsFrame.INITIAL_WINDOW_SIZE, 2**31, 0x3),
+            # MAX_FRAME_SIZE must be within [2^14, 2^24 - 1].
+            (SettingsFrame.MAX_FRAME_SIZE, 16383, 0x1),
+            (SettingsFrame.MAX_FRAME_SIZE, 16777216, 0x1),
+            # ENABLE_CONNECT_PROTOCOL must be 0 or 1 (RFC 8441 Section 3).
+            (SettingsFrame.ENABLE_CONNECT_PROTOCOL, 2, 0x1),
+        ],
+    )
+    def test_settings_frame_rejects_out_of_range_values(
+        self, setting, value, error_code,
+    ):
+        f = SettingsFrame()
+        f.settings[setting] = value
+
+        with pytest.raises(InvalidDataError) as excinfo:
+            decode_frame(f.serialize())
+
+        assert excinfo.value.error_code == error_code
+
+    @pytest.mark.parametrize(
+        'setting,value',
+        [
+            (SettingsFrame.ENABLE_PUSH, 0),
+            (SettingsFrame.ENABLE_PUSH, 1),
+            (SettingsFrame.INITIAL_WINDOW_SIZE, 0),
+            (SettingsFrame.INITIAL_WINDOW_SIZE, 2**31 - 1),
+            (SettingsFrame.MAX_FRAME_SIZE, 16384),
+            (SettingsFrame.MAX_FRAME_SIZE, 16777215),
+            (SettingsFrame.ENABLE_CONNECT_PROTOCOL, 0),
+            (SettingsFrame.ENABLE_CONNECT_PROTOCOL, 1),
+        ],
+    )
+    def test_settings_frame_accepts_boundary_values(self, setting, value):
+        f = SettingsFrame()
+        f.settings[setting] = value
+
+        parsed = decode_frame(f.serialize())
+        assert parsed.settings == {setting: value}
+
+    def test_settings_frame_duplicate_id_last_value_wins(self):
+        # Duplicate setting identifiers: the last value wins and is the
+        # one validated (RFC 9113 Section 6.5).
+        data = (
+            b'\x00\x00\x0C\x04\x00\x00\x00\x00\x00'
+            b'\x00\x02\x00\x00\x00\x02'
+            b'\x00\x02\x00\x00\x00\x01'
+        )
+        parsed = decode_frame(data)
+        assert parsed.settings == {SettingsFrame.ENABLE_PUSH: 1}
+
     def test_settings_frames_never_have_streams(self):
         with pytest.raises(InvalidDataError):
             SettingsFrame(1)
