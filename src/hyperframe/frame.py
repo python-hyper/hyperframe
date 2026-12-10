@@ -262,7 +262,7 @@ class Priority:
 
     def serialize_priority_data(self) -> bytes:
         return _STRUCT_LB.pack(
-            self.depends_on + (0x80000000 if self.exclusive else 0),
+            (self.depends_on & 0x7FFFFFFF) + (0x80000000 if self.exclusive else 0),
             self.stream_weight,
         )
 
