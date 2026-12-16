@@ -6,6 +6,7 @@ from hyperframe.frame import (
 from hyperframe.exceptions import (
     UnknownFrameError, InvalidPaddingError, InvalidFrameError, InvalidDataError
 )
+import struct
 import pytest
 
 
@@ -557,14 +558,18 @@ class TestSettingsFrame:
             (SettingsFrame.ENABLE_CONNECT_PROTOCOL, 2, 0x1),
         ],
     )
+    @pytest.mark.parametrize('operation', ['parse', 'serialize'])
     def test_settings_frame_rejects_out_of_range_values(
-        self, setting, value, error_code,
+        self, setting, value, error_code, operation,
     ):
         f = SettingsFrame()
         f.settings[setting] = value
 
         with pytest.raises(InvalidDataError) as excinfo:
-            decode_frame(f.serialize())
+            if operation == 'parse':
+                SettingsFrame().parse_body(memoryview(struct.pack('!HL', setting, value)))
+            else:
+                f.serialize()
 
         assert excinfo.value.error_code == error_code
 

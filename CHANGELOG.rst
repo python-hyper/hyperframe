@@ -23,8 +23,8 @@ dev
 
 **Bugfixes**
 
-- Reject out-of-range values for known SETTINGS identifiers on parse
-  (``ENABLE_PUSH``, ``INITIAL_WINDOW_SIZE``, ``MAX_FRAME_SIZE``, and
+- Reject out-of-range values for known SETTINGS identifiers on parse and
+  serialization (``ENABLE_PUSH``, ``INITIAL_WINDOW_SIZE``, ``MAX_FRAME_SIZE``, and
   ``ENABLE_CONNECT_PROTOCOL``), per RFC 9113 Section 6.5.2.
 - Reject PUSH_PROMISE frames whose promised stream ID equals the associated
   stream ID, since the promised stream must be idle.
