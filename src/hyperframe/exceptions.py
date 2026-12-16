@@ -59,3 +59,9 @@ class InvalidDataError(HyperframeError):
 
     .. versionadded:: 6.0.0
     """
+
+    def __init__(self, message: str = "", error_code: int = 0x1) -> None:
+        super().__init__(message)
+        #: The RFC 9113 Section 7 error code for this failure
+        #: (PROTOCOL_ERROR, 0x1, unless specified otherwise).
+        self.error_code = error_code

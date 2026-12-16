@@ -470,11 +470,14 @@ class SettingsFrame(Frame):
         return f"settings={self.settings}"
 
     def serialize_body(self) -> bytes:
-        return b"".join([_STRUCT_HL.pack(
-            setting_identifier & 0xFFFF, # Settings identifiers are 16 bits, mask them appropriately, RFC 9113, Section 6.5.1
-            setting_value & 0xFFFFFFFF,  # Settings values are 32 bits, mask them appropriately, RFC 9113, Section 6.5.1
-        )
-                         for setting_identifier, setting_value in self.settings.items()])
+        entries = []
+        for setting_identifier, setting_value in self.settings.items():
+            # RFC 9113 Section 6.5.1: apply the existing field masks before validation.
+            identifier = setting_identifier & 0xFFFF
+            value = setting_value & 0xFFFFFFFF
+            self._validate_setting(identifier, value)
+            entries.append(_STRUCT_HL.pack(identifier, value))
+        return b"".join(entries)
 
     def parse_body(self, data: memoryview) -> None:
         if "ACK" in self.flags and len(data) > 0:
@@ -492,7 +495,27 @@ class SettingsFrame(Frame):
             self.settings[name] = value
             body_len += 6
 
+        # RFC 9113 Section 6.5.2 bounds the values of known settings.
+        # Duplicate identifiers collapse above (last value wins), so
+        # validate the resulting settings.
+        for setting_identifier, setting_value in self.settings.items():
+            self._validate_setting(setting_identifier, setting_value)
+
         self.body_len = body_len
+
+    def _validate_setting(self, identifier: int, value: int) -> None:
+        if identifier == self.ENABLE_PUSH and value not in (0, 1):
+            msg = f"Invalid SETTINGS_ENABLE_PUSH value: {value}"
+            raise InvalidDataError(msg)
+        if identifier == self.INITIAL_WINDOW_SIZE and value > 0x7FFFFFFF:
+            msg = f"Invalid SETTINGS_INITIAL_WINDOW_SIZE value: {value}"
+            raise InvalidDataError(msg, error_code=0x3)  # FLOW_CONTROL_ERROR
+        if identifier == self.MAX_FRAME_SIZE and not 16384 <= value <= 16777215:
+            msg = f"Invalid SETTINGS_MAX_FRAME_SIZE value: {value}"
+            raise InvalidDataError(msg)
+        if identifier == self.ENABLE_CONNECT_PROTOCOL and value not in (0, 1):
+            msg = f"Invalid SETTINGS_ENABLE_CONNECT_PROTOCOL value: {value}"
+            raise InvalidDataError(msg)
 
 
 class PushPromiseFrame(Padding, Frame):
