@@ -261,8 +261,10 @@ class Priority:
         self.exclusive = exclusive
 
     def serialize_priority_data(self) -> bytes:
+        masked_depends_on = self.depends_on & 0x7FFFFFFF  # mask off the exclusive bit, RFC 9113, Section 6.3
+        exclusive = 0x80000000 if self.exclusive else 0
         return _STRUCT_LB.pack(
-            (self.depends_on & 0x7FFFFFFF) + (0x80000000 if self.exclusive else 0),
+            masked_depends_on | exclusive,
             self.stream_weight,
         )
 
