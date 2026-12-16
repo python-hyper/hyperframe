@@ -9,9 +9,9 @@ dev
 - ``Frame.serialize(max_size=...)`` accepts a negotiated maximum frame body
   length, including for extension frames. The default is the 24-bit wire limit.
 - Setting Identifier are now correctly serialized as 16-bit values, instead of 8-bit.
-- PushPromiseFrame, GoAwayFrame and WindowUpdateFrame now correctly mask off the
-  reserved bit during parsing and serialization of stream IDs and window increments,
-  as per RFC 9113, Sections 4.1, 6.6, 6.8 and 6.9.
+- PushPromiseFrame, GoAwayFrame, WindowUpdateFrame, and `depends_on` priority data
+  now correctly mask off the reserved bit during parsing and serialization of stream
+  IDs and window increments, as per RFC 9113, Sections 4.1, 6.3, 6.6, 6.8 and 6.9.
 - Support for Python 3.14 has been added.
 - Support for Python 3.15 has been added.
 
@@ -26,6 +26,8 @@ dev
 - Reject out-of-range values for known SETTINGS identifiers on parse
   (``ENABLE_PUSH``, ``INITIAL_WINDOW_SIZE``, ``MAX_FRAME_SIZE``, and
   ``ENABLE_CONNECT_PROTOCOL``), per RFC 9113 Section 6.5.2.
+- Reject PUSH_PROMISE frames whose promised stream ID equals the associated
+  stream ID, since the promised stream must be idle.
 - Reject oversized frame bodies in ``Frame.serialize()`` instead of silently
   truncating their 24-bit serialized length.
 - Reject nonempty SETTINGS with ACK even when flags are supplied as an iterator

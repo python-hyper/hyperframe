@@ -261,8 +261,10 @@ class Priority:
         self.exclusive = exclusive
 
     def serialize_priority_data(self) -> bytes:
+        masked_depends_on = self.depends_on & 0x7FFFFFFF  # mask off the exclusive bit, RFC 9113, Section 6.3
+        exclusive = 0x80000000 if self.exclusive else 0
         return _STRUCT_LB.pack(
-            self.depends_on + (0x80000000 if self.exclusive else 0),
+            masked_depends_on | exclusive,
             self.stream_weight,
         )
 
@@ -570,6 +572,13 @@ class PushPromiseFrame(Padding, Frame):
         self.body_len = len(data)
 
         if self.promised_stream_id == 0 or self.promised_stream_id % 2 != 0:
+            msg = f"Invalid PUSH_PROMISE promised stream id: {self.promised_stream_id}"
+            raise InvalidDataError(msg)
+
+        if self.promised_stream_id == self.stream_id:
+            # The promised stream must be idle; the associated stream
+            # already exists, so it cannot be promised (RFC 9113,
+            # Sections 5.1.1 and 6.6).
             msg = f"Invalid PUSH_PROMISE promised stream id: {self.promised_stream_id}"
             raise InvalidDataError(msg)
 
