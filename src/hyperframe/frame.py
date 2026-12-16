@@ -473,10 +473,10 @@ class SettingsFrame(Frame):
         entries = []
         for setting_identifier, setting_value in self.settings.items():
             # RFC 9113 Section 6.5.1: apply the existing field masks before validation.
-            name = setting_identifier & 0xFFFF
+            identifier = setting_identifier & 0xFFFF
             value = setting_value & 0xFFFFFFFF
-            self._validate_setting(name, value)
-            entries.append(_STRUCT_HL.pack(name, value))
+            self._validate_setting(identifier, value)
+            entries.append(_STRUCT_HL.pack(identifier, value))
         return b"".join(entries)
 
     def parse_body(self, data: memoryview) -> None:
@@ -498,22 +498,22 @@ class SettingsFrame(Frame):
         # RFC 9113 Section 6.5.2 bounds the values of known settings.
         # Duplicate identifiers collapse above (last value wins), so
         # validate the resulting settings.
-        for name, value in self.settings.items():
-            self._validate_setting(name, value)
+        for setting_identifier, setting_value in self.settings.items():
+            self._validate_setting(setting_identifier, setting_value)
 
         self.body_len = body_len
 
-    def _validate_setting(self, name: int, value: int) -> None:
-        if name == self.ENABLE_PUSH and value not in (0, 1):
+    def _validate_setting(self, identifier: int, value: int) -> None:
+        if identifier == self.ENABLE_PUSH and value not in (0, 1):
             msg = f"Invalid SETTINGS_ENABLE_PUSH value: {value}"
             raise InvalidDataError(msg)
-        if name == self.INITIAL_WINDOW_SIZE and value > 0x7FFFFFFF:
+        if identifier == self.INITIAL_WINDOW_SIZE and value > 0x7FFFFFFF:
             msg = f"Invalid SETTINGS_INITIAL_WINDOW_SIZE value: {value}"
             raise InvalidDataError(msg, error_code=0x3)  # FLOW_CONTROL_ERROR
-        if name == self.MAX_FRAME_SIZE and not 16384 <= value <= 16777215:
+        if identifier == self.MAX_FRAME_SIZE and not 16384 <= value <= 16777215:
             msg = f"Invalid SETTINGS_MAX_FRAME_SIZE value: {value}"
             raise InvalidDataError(msg)
-        if name == self.ENABLE_CONNECT_PROTOCOL and value not in (0, 1):
+        if identifier == self.ENABLE_CONNECT_PROTOCOL and value not in (0, 1):
             msg = f"Invalid SETTINGS_ENABLE_CONNECT_PROTOCOL value: {value}"
             raise InvalidDataError(msg)
 
