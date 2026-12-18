@@ -63,6 +63,14 @@ you need is not present!
    :show-inheritance:
    :members:
 
+.. autoclass:: hyperframe.frame.OriginFrame
+   :show-inheritance:
+   :members:
+
+.. autoclass:: hyperframe.frame.PriorityUpdateFrame
+   :show-inheritance:
+   :members:
+
 .. autoclass:: hyperframe.frame.ExtensionFrame
    :show-inheritance:
    :members:
