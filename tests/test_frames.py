@@ -494,6 +494,15 @@ class TestSettingsFrame:
         assert parsed.settings == self.settings
         assert parsed.flags == set()
 
+    def test_settings_offsets_are_relative_to_body_view(self):
+        body = memoryview(self.serialized)[9:]
+        frame = SettingsFrame()
+        frame.parse_body(body)
+        assert frame.settings == self.settings
+
+        with pytest.raises(InvalidFrameError):
+            SettingsFrame().parse_body(body[:-1])
+
     def test_settings_frame_without_settings(self):
         f = SettingsFrame()
         assert f.settings == {}
