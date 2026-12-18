@@ -17,12 +17,11 @@ if TYPE_CHECKING:
 from .exceptions import InvalidDataError, InvalidFrameError, InvalidPaddingError, UnknownFrameError
 from .flags import Flag, Flags
 
-# The maximum initial length of a frame. Some frames have shorter maximum
-# lengths.
 FRAME_MAX_LEN = (2 ** 14)
+"""The maximum initial length of a frame. Some frames have shorter maximum lengths."""
 
-# The maximum allowed length of a frame.
 FRAME_MAX_ALLOWED_LEN = (2 ** 24) - 1
+"""The maximum allowed length of a frame."""
 
 # Stream association enumerations.
 _STREAM_ASSOC_HAS_STREAM = "has-stream"
@@ -30,13 +29,27 @@ _STREAM_ASSOC_NO_STREAM = "no-stream"
 _STREAM_ASSOC_EITHER = "either"
 
 # Structs for packing and unpacking
+
 _STRUCT_HBBBL = struct.Struct(">HBBBL")
+"""16-bit unsigned integer + 3x 8-bit unsigned integer + 32-bit unsigned integer"""
+
 _STRUCT_LL = struct.Struct(">LL")
+"""32-bit unsigned integer + 32-bit unsigned integer"""
+
 _STRUCT_HL = struct.Struct(">HL")
+"""16-bit unsigned integer + 32-bit unsigned integer"""
+
 _STRUCT_LB = struct.Struct(">LB")
+"""32-bit unsigned integer + 8-bit unsigned integer"""
+
 _STRUCT_L = struct.Struct(">L")
+"""32-bit unsigned integer"""
+
 _STRUCT_H = struct.Struct(">H")
+"""16-bit unsigned integer"""
+
 _STRUCT_B = struct.Struct(">B")
+"""1-byte"""
 
 
 class Frame:
@@ -277,7 +290,7 @@ class Priority:
 
         self.exclusive = bool(self.depends_on >> 31)
         self.depends_on &= 0x7FFFFFFF  # mask off the exclusive bit, RFC 9113, Section 6.3
-        return 5
+        return _STRUCT_LB.size
 
 
 class DataFrame(Padding, Frame):
@@ -301,7 +314,7 @@ class DataFrame(Padding, Frame):
     def __init__(self, stream_id: int, data: bytes = b"", **kwargs: Any) -> None:
         super().__init__(stream_id, **kwargs)
 
-        #: The data contained on this frame.
+        #: The data contained in this frame.
         self.data = data
 
     def serialize_body(self) -> bytes:
@@ -320,15 +333,17 @@ class DataFrame(Padding, Frame):
         return b"".join((padding_data, self.data, padding))
 
     def parse_body(self, data: memoryview) -> None:
-        padding_data_length = self.parse_padding_data(data)
-        self.data = (
-            data[padding_data_length:len(data)-self.pad_length].tobytes()
-        )
         self.body_len = len(data)
 
-        if self.pad_length and self.pad_length >= self.body_len:
+        padding_data_length = self.parse_padding_data(data)
+        data = data[padding_data_length:]
+
+        if self.pad_length and len(data) < self.pad_length:
             msg = "Padding is too long."
             raise InvalidPaddingError(msg)
+
+        self.data = data[:len(data)-self.pad_length].tobytes()
+
 
     @property
     def flow_controlled_length(self) -> int:
@@ -351,9 +366,6 @@ class PriorityFrame(Priority, Frame):
     reprioritisation of existing streams.
     """
 
-    #: The flags defined for PRIORITY frames.
-    defined_flags: list[Flag] = []
-
     #: The type byte defined for PRIORITY frames.
     type = 0x02
 
@@ -366,12 +378,12 @@ class PriorityFrame(Priority, Frame):
         return self.serialize_priority_data()
 
     def parse_body(self, data: memoryview) -> None:
-        if len(data) > 5:
-            msg = f"PRIORITY must have 5 byte body: actual length {len(data)}."
+        if len(data) > _STRUCT_LB.size:
+            msg = f"PRIORITY must have {_STRUCT_LB.size} byte body: actual length {len(data)}."
             raise InvalidFrameError(msg)
 
         self.parse_priority_data(data)
-        self.body_len = 5
+        self.body_len = _STRUCT_LB.size
 
 
 class RstStreamFrame(Frame):
@@ -405,9 +417,10 @@ class RstStreamFrame(Frame):
         return _STRUCT_L.pack(self.error_code)
 
     def parse_body(self, data: memoryview) -> None:
-        if len(data) != 4:
-            msg = f"RST_STREAM must have 4 byte body: actual length {len(data)}."
+        if len(data) != _STRUCT_L.size:
+            msg = f"RST_STREAM must have {_STRUCT_L.size} byte body: actual length {len(data)}."
             raise InvalidFrameError(msg)
+        self.body_len = _STRUCT_L.size
 
         try:
             self.error_code = _STRUCT_L.unpack(data)[0]
@@ -415,7 +428,6 @@ class RstStreamFrame(Frame):
             msg = "Invalid RST_STREAM body"
             raise InvalidFrameError(msg) from err
 
-        self.body_len = 4
 
 
 class SettingsFrame(Frame):
@@ -439,8 +451,7 @@ class SettingsFrame(Frame):
 
     stream_association = _STREAM_ASSOC_NO_STREAM
 
-    # We need to define the known settings, they may as well be class
-    # attributes.
+    # We need to define the known settings, they may as well be class attributes.
     #: The byte that signals the SETTINGS_HEADER_TABLE_SIZE setting.
     HEADER_TABLE_SIZE = 0x01
     #: The byte that signals the SETTINGS_ENABLE_PUSH setting.
@@ -559,6 +570,12 @@ class PushPromiseFrame(Padding, Frame):
         return b"".join((padding_data, data, self.data, padding))
 
     def parse_body(self, data: memoryview) -> None:
+        # body:
+        # 1-byte padding length (if PADDED flag set)
+        # 4-byte promised stream ID masked with reserved bit
+        # n-bytes header block fragment
+        # n-bytes padding (if PADDED flag set)
+
         padding_data_length = self.parse_padding_data(data)
 
         try:
@@ -569,11 +586,6 @@ class PushPromiseFrame(Padding, Frame):
 
         # mask off the reserved bit, RFC 9113, Section 6.6
         self.promised_stream_id &= 0x7FFFFFFF
-
-        self.data = (
-            data[padding_data_length + 4:len(data)-self.pad_length].tobytes()
-        )
-        self.body_len = len(data)
 
         if self.promised_stream_id == 0 or self.promised_stream_id % 2 != 0:
             msg = f"Invalid PUSH_PROMISE promised stream id: {self.promised_stream_id}"
@@ -586,9 +598,12 @@ class PushPromiseFrame(Padding, Frame):
             msg = f"Invalid PUSH_PROMISE promised stream id: {self.promised_stream_id}"
             raise InvalidDataError(msg)
 
-        if self.pad_length and self.pad_length >= self.body_len:
+        if self.pad_length and len(data) < self.pad_length:
             msg = "Padding is too long."
             raise InvalidPaddingError(msg)
+
+        self.data = data[padding_data_length+_STRUCT_L.size:len(data)-self.pad_length].tobytes()
+        self.body_len = len(data)
 
 
 class PingFrame(Frame):
@@ -606,6 +621,8 @@ class PingFrame(Frame):
 
     stream_association = _STREAM_ASSOC_NO_STREAM
 
+    BODY_SIZE = 8
+
     def __init__(self, stream_id: int = 0, opaque_data: bytes = b"", **kwargs: Any) -> None:
         super().__init__(stream_id, **kwargs)
 
@@ -616,21 +633,20 @@ class PingFrame(Frame):
         return f"opaque_data={self.opaque_data!r}"
 
     def serialize_body(self) -> bytes:
-        if len(self.opaque_data) > 8:
-            msg = f"PING frame may not have more than 8 bytes of data, got {len(self.opaque_data)}"
+        if len(self.opaque_data) > self.BODY_SIZE:
+            msg = f"PING frame may not have more than {self.BODY_SIZE} bytes of data, got {len(self.opaque_data)}"
             raise InvalidFrameError(msg)
 
         data = self.opaque_data
-        data += b"\x00" * (8 - len(self.opaque_data))
+        data += b"\x00" * (self.BODY_SIZE - len(self.opaque_data))
         return data
 
     def parse_body(self, data: memoryview) -> None:
-        if len(data) != 8:
-            msg = f"PING frame must have 8 byte length: got {len(data)}"
+        if len(data) != self.BODY_SIZE:
+            msg = f"PING frame must have {self.BODY_SIZE} byte length: got {len(data)}"
             raise InvalidFrameError(msg)
-
+        self.body_len = self.BODY_SIZE
         self.opaque_data = data.tobytes()
-        self.body_len = 8
 
 
 class GoAwayFrame(Frame):
@@ -715,6 +731,8 @@ class WindowUpdateFrame(Frame):
 
     stream_association = _STREAM_ASSOC_EITHER
 
+    BODY_SIZE = 4
+
     def __init__(self, stream_id: int, window_increment: int = 0, **kwargs: Any) -> None:
         super().__init__(stream_id, **kwargs)
 
@@ -730,9 +748,10 @@ class WindowUpdateFrame(Frame):
         )
 
     def parse_body(self, data: memoryview) -> None:
-        if len(data) > 4:
-            msg = f"WINDOW_UPDATE frame must have 4 byte length: got {len(data)}"
+        if len(data) > self.BODY_SIZE:
+            msg = f"WINDOW_UPDATE frame must have {self.BODY_SIZE} byte length: got {len(data)}"
             raise InvalidFrameError(msg)
+        self.body_len = self.BODY_SIZE
 
         try:
             self.window_increment = _STRUCT_L.unpack(data)[0]
@@ -746,8 +765,6 @@ class WindowUpdateFrame(Frame):
         if not 1 <= self.window_increment <= 2**31-1:
             msg = "WINDOW_UPDATE increment must be between 1 to 2^31-1"
             raise InvalidDataError(msg)
-
-        self.body_len = 4
 
 
 class HeadersFrame(Padding, Priority, Frame):
@@ -803,22 +820,26 @@ class HeadersFrame(Padding, Priority, Frame):
         return b"".join((padding_data, priority_data, self.data, padding))
 
     def parse_body(self, data: memoryview) -> None:
+        # body:
+        # 1-byte padding length (if PADDED flag set)
+        # 5-byte priority data (if PRIORITY flag set)
+        # n-bytes header block fragment
+        # n-bytes padding (if PADDED flag set)
+
+        self.body_len = len(data)
+
         padding_data_length = self.parse_padding_data(data)
         data = data[padding_data_length:]
 
         if "PRIORITY" in self.flags:
             priority_data_length = self.parse_priority_data(data)
-        else:
-            priority_data_length = 0
+            data = data[priority_data_length:]
 
-        self.body_len = len(data)
-        self.data = (
-            data[priority_data_length:len(data)-self.pad_length].tobytes()
-        )
-
-        if self.pad_length and self.pad_length >= self.body_len:
+        if self.pad_length and len(data) < self.pad_length:
             msg = "Padding is too long."
             raise InvalidPaddingError(msg)
+
+        self.data = data[:len(data)-self.pad_length].tobytes()
 
 
 class ContinuationFrame(Frame):
