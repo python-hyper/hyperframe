@@ -470,6 +470,8 @@ class SettingsFrame(Frame):
     MAX_HEADER_LIST_SIZE = 0x06
     #: The byte that signals SETTINGS_ENABLE_CONNECT_PROTOCOL setting.
     ENABLE_CONNECT_PROTOCOL = 0x08
+    #: The byte that signals the SETTINGS_NO_RFC7540_PRIORITIES setting. See https://datatracker.ietf.org/doc/html/rfc9218#name-disabling-rfc-7540-stream-p
+    NO_RFC7540_PRIORITIES = 0x09
 
     def __init__(self, stream_id: int = 0, settings: dict[int, int] | None = None, **kwargs: Any) -> None:
         super().__init__(stream_id, **kwargs)
@@ -530,6 +532,9 @@ class SettingsFrame(Frame):
             raise InvalidDataError(msg)
         if identifier == self.ENABLE_CONNECT_PROTOCOL and value not in (0, 1):
             msg = f"Invalid SETTINGS_ENABLE_CONNECT_PROTOCOL value: {value}"
+            raise InvalidDataError(msg)
+        if identifier == self.NO_RFC7540_PRIORITIES and value not in (0, 1):
+            msg = f"Invalid SETTINGS_NO_RFC7540_PRIORITIES value: {value}"
             raise InvalidDataError(msg)
 
 
@@ -989,6 +994,58 @@ class OriginFrame(Frame):
         self.body_len = len(data)
 
 
+class PriorityUpdateFrame(Frame):
+    """
+    RFC 9218: Extensible Prioritization Scheme for HTTP
+    https://datatracker.ietf.org/doc/html/rfc9218
+    """
+
+    type = 0x10
+
+    stream_association = _STREAM_ASSOC_NO_STREAM
+
+    def __init__(self, stream_id: int = 0, prioritized_stream_id: int = 0, priority_field_value: str = "", **kwargs: Any) -> None:
+        super().__init__(stream_id, **kwargs)
+
+        #: The stream identifier for the stream that is the target of the priority update.
+        self.prioritized_stream_id = prioritized_stream_id
+
+        #: The priority update value in ASCII text, encoded using Structured Fields.
+        #: This is the same representation as the Priority header field value.
+        self.priority_field_value = priority_field_value
+
+    def _body_repr(self) -> str:
+        return f"stream_id={self.stream_id}, prioritized_stream_id={self.prioritized_stream_id}, priority_field_value={self.priority_field_value}"
+
+    def serialize_body(self) -> bytes:
+        body = _STRUCT_L.pack(
+            self.prioritized_stream_id & 0x7FFFFFFF,  # mask off the reserved bit, RFC 9218, Section 7.1
+        )
+        body += self.priority_field_value.encode("ascii")
+        return body
+
+    def parse_body(self, data: memoryview) -> None:
+        try:
+            self.prioritized_stream_id = _STRUCT_L.unpack_from(data)[0]
+        except struct.error as err:
+            msg = "Invalid PRIORITY_UPDATE frame body."
+            raise InvalidFrameError(msg) from err
+
+        # mask off the reserved bit, RFC 9218, Section 7.1
+        self.prioritized_stream_id &= 0x7FFFFFFF
+        if self.prioritized_stream_id == 0:
+            msg = "Invalid PRIORITY_UPDATE frame body - prioritized stream ID must be non-zero."
+            raise InvalidDataError(msg)
+
+        priority_field_value = data[_STRUCT_L.size:].tobytes()
+        if not priority_field_value.isascii():
+            msg = "Invalid PRIORITY_UPDATE frame body - invalid priority field value."
+            raise InvalidFrameError(msg)
+        self.priority_field_value = priority_field_value.decode("ascii")
+
+        self.body_len = len(data)
+
+
 class ExtensionFrame(Frame):
     """
     ExtensionFrame is used to wrap frames which are not natively interpretable
@@ -1056,6 +1113,7 @@ _FRAME_CLASSES: list[type[Frame]] = [
     ContinuationFrame,
     AltSvcFrame,
     OriginFrame,
+    PriorityUpdateFrame,
 ]
 #: FRAMES maps the type byte for each frame to the class used to represent that
 #: frame.

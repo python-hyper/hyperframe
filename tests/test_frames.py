@@ -1,7 +1,8 @@
 from hyperframe.frame import (
     Frame, Flags, DataFrame, PriorityFrame, RstStreamFrame, SettingsFrame,
     PushPromiseFrame, PingFrame, GoAwayFrame, WindowUpdateFrame, HeadersFrame,
-    ContinuationFrame, AltSvcFrame, OriginFrame, ExtensionFrame
+    ContinuationFrame, AltSvcFrame, OriginFrame, PriorityUpdateFrame,
+    ExtensionFrame
 )
 from hyperframe.exceptions import (
     UnknownFrameError, InvalidPaddingError, InvalidFrameError, InvalidDataError
@@ -453,7 +454,7 @@ class TestRstStreamFrame:
 
 class TestSettingsFrame:
     serialized = (
-        b'\x00\x00\x2A\x04\x01\x00\x00\x00\x00' +  # Frame header
+        b'\x00\x00\x30\x04\x01\x00\x00\x00\x00' +  # Frame header
         b'\x00\x01\x00\x00\x10\x00' +              # HEADER_TABLE_SIZE
         b'\x00\x02\x00\x00\x00\x00' +              # ENABLE_PUSH
         b'\x00\x03\x00\x00\x00\x64' +              # MAX_CONCURRENT_STREAMS
@@ -461,6 +462,7 @@ class TestSettingsFrame:
         b'\x00\x05\x00\x00\x40\x00' +              # MAX_FRAME_SIZE
         b'\x00\x06\x00\x00\xFF\xFF' +              # MAX_HEADER_LIST_SIZE
         b'\x00\x08\x00\x00\x00\x01'                # ENABLE_CONNECT_PROTOCOL
+        b'\x00\x09\x00\x00\x00\x01'                # NO_RFC7540_PRIORITIES
     )
 
     settings = {
@@ -471,6 +473,7 @@ class TestSettingsFrame:
         SettingsFrame.MAX_FRAME_SIZE: 16384,
         SettingsFrame.MAX_HEADER_LIST_SIZE: 65535,
         SettingsFrame.ENABLE_CONNECT_PROTOCOL: 1,
+        SettingsFrame.NO_RFC7540_PRIORITIES: 1,
     }
 
     def test_repr(self):
@@ -553,7 +556,7 @@ class TestSettingsFrame:
         assert isinstance(f, SettingsFrame)
         assert f.flags == set()
         assert f.settings == self.settings
-        assert f.body_len == 42
+        assert f.body_len == 48
 
     def test_settings_frame_invalid_body_length(self):
         with pytest.raises(InvalidFrameError):
@@ -574,6 +577,8 @@ class TestSettingsFrame:
             (SettingsFrame.MAX_FRAME_SIZE, 16777216, 0x1),
             # ENABLE_CONNECT_PROTOCOL must be 0 or 1 (RFC 8441 Section 3).
             (SettingsFrame.ENABLE_CONNECT_PROTOCOL, 2, 0x1),
+            # NO_RFC7540_PRIORITIES must be 0 or 1.
+            (SettingsFrame.NO_RFC7540_PRIORITIES, 2, 0x1),
         ],
     )
     @pytest.mark.parametrize('operation', ['parse', 'serialize'])
@@ -602,6 +607,8 @@ class TestSettingsFrame:
             (SettingsFrame.MAX_FRAME_SIZE, 16777215),
             (SettingsFrame.ENABLE_CONNECT_PROTOCOL, 0),
             (SettingsFrame.ENABLE_CONNECT_PROTOCOL, 1),
+            (SettingsFrame.NO_RFC7540_PRIORITIES, 0),
+            (SettingsFrame.NO_RFC7540_PRIORITIES, 1),
         ],
     )
     def test_settings_frame_accepts_boundary_values(self, setting, value):
@@ -1306,6 +1313,155 @@ class TestOriginFrame:
     def test_origin_frame_with_incomplete_origin_length_fails(self):
         # Body only has a single byte, too short for the 16-bit length.
         data = b'\x00\x00\x01\x0C\x00\x00\x00\x00\x00\x00'
+        with pytest.raises(InvalidFrameError):
+            decode_frame(data)
+
+
+class TestPriorityUpdateFrame:
+    # RFC 9218, Section 7.1:
+    # Length=10, Type=0x10, Unused Flags=0, Stream Identifier=0,
+    # Reserved=0, Prioritized Stream ID=4, Priority Field Value="u=1, i"
+    payload = (
+        b'\x00\x00\x0A\x10\x00\x00\x00\x00\x00' +  # Frame header
+        b'\x00\x00\x00\x04' +                      # Prioritized Stream ID
+        b'u=1, i'                                  # Priority Field Value
+    )
+
+    def test_frame_type_and_stream_association(self):
+        assert PriorityUpdateFrame.type == 0x10
+        assert PriorityUpdateFrame.stream_association == "no-stream"
+
+    def test_repr(self):
+        f = PriorityUpdateFrame()
+        assert repr(f).endswith("stream_id=0, prioritized_stream_id=0, priority_field_value=")
+        f.prioritized_stream_id = 4
+        f.priority_field_value = 'u=1, i'
+        assert repr(f).endswith("stream_id=0, prioritized_stream_id=4, priority_field_value=u=1, i")
+
+    def test_priority_update_frame_has_no_flags(self):
+        f = PriorityUpdateFrame()
+        flags = f.parse_flags(0xFF)
+
+        assert not flags
+        assert isinstance(flags, Flags)
+
+    def test_priority_update_frame_preserves_unused_flags(self):
+        # RFC 9113 Section 4.1: unused flags must be ignored, but the raw
+        # flag byte is preserved for callers.
+        data = (
+            b'\x00\x00\x0A\x10\xFF\x00\x00\x00\x00' +
+            b'\x00\x00\x00\x04' +
+            b'u=1, i'
+        )
+        f = decode_frame(data)
+
+        assert isinstance(f, PriorityUpdateFrame)
+        assert f.flags == set()
+        assert f.flag_byte == 0xFF
+
+    def test_priority_update_frame_serializes_properly(self):
+        f = PriorityUpdateFrame(prioritized_stream_id=4, priority_field_value='u=1, i')
+        assert f.serialize() == self.payload
+        assert f.body_len == 10
+
+        # The reserved bit must be masked off.
+        f.prioritized_stream_id = 0x80000004
+        assert f.serialize() == self.payload
+
+    def test_priority_update_frame_serializes_empty_field_value(self):
+        f = PriorityUpdateFrame(prioritized_stream_id=4)
+        assert f.serialize() == (
+            b'\x00\x00\x04\x10\x00\x00\x00\x00\x00' +
+            b'\x00\x00\x00\x04'
+        )
+
+    def test_priority_update_frame_parses_properly(self):
+        f = decode_frame(self.payload)
+
+        assert isinstance(f, PriorityUpdateFrame)
+        assert f.flags == set()
+        assert f.stream_id == 0
+        assert f.prioritized_stream_id == 4
+        assert f.priority_field_value == 'u=1, i'
+        assert f.body_len == 10
+
+    def test_priority_update_frame_parses_empty_field_value(self):
+        data = b'\x00\x00\x04\x10\x00\x00\x00\x00\x00\x00\x00\x00\x04'
+        f = decode_frame(data)
+
+        assert f.prioritized_stream_id == 4
+        assert f.priority_field_value == ''
+        assert f.body_len == 4
+
+    def test_priority_update_frame_masks_reserved_bits_on_parse(self):
+        data = (
+            b'\x00\x00\x0A\x10\x00\x80\x00\x00\x00' +
+            b'\x80\x00\x00\x04' +
+            b'u=1, i'
+        )
+        f = decode_frame(data)
+
+        assert f.stream_id == 0
+        assert f.prioritized_stream_id == 4
+        assert f.priority_field_value == 'u=1, i'
+
+    @pytest.mark.parametrize('priority_field_value', ['u=0', 'u=1, i', 'u=7, i=?1'])
+    def test_priority_update_frame_round_trip_priority_field_values(self, priority_field_value):
+        f = PriorityUpdateFrame(prioritized_stream_id=8, priority_field_value=priority_field_value)
+        decoded = decode_frame(f.serialize())
+
+        assert isinstance(decoded, PriorityUpdateFrame)
+        assert decoded.stream_id == 0
+        assert decoded.prioritized_stream_id == 8
+        assert decoded.priority_field_value == priority_field_value
+        assert decoded.body_len == 4 + len(priority_field_value)
+
+    def test_priority_update_frame_reparse_replaces_fields(self):
+        f = PriorityUpdateFrame(prioritized_stream_id=4, priority_field_value='u=1')
+        f.parse_body(memoryview(b'\x00\x00\x00\x08u=0'))
+
+        assert f.prioritized_stream_id == 8
+        assert f.priority_field_value == 'u=0'
+        assert f.body_len == 7
+
+    def test_priority_update_frame_never_has_a_stream(self):
+        with pytest.raises(InvalidDataError):
+            PriorityUpdateFrame(1)
+
+    def test_priority_update_frame_with_nonzero_header_stream_id_fails(self):
+        data = (
+            b'\x00\x00\x0A\x10\x00\x00\x00\x00\x01' +
+            b'\x00\x00\x00\x04' +
+            b'u=1, i'
+        )
+        with pytest.raises(InvalidDataError):
+            decode_frame(data)
+
+    @pytest.mark.parametrize('body', [b'', b'\x00', b'\x00\x00', b'\x00\x00\x00'])
+    def test_short_priority_update_frame_errors(self, body):
+        data = len(body).to_bytes(3, 'big') + b'\x10\x00\x00\x00\x00\x00' + body
+        with pytest.raises(InvalidFrameError):
+            decode_frame(data)
+
+    @pytest.mark.parametrize('reserved_id', [0x00000000, 0x80000000])
+    def test_priority_update_frame_with_zero_prioritized_stream_id_fails(self, reserved_id):
+        # RFC 9218 Section 7.1: prioritized stream ID 0 is a PROTOCOL_ERROR.
+        data = (
+            b'\x00\x00\x04\x10\x00\x00\x00\x00\x00' +
+            reserved_id.to_bytes(4, 'big')
+        )
+        with pytest.raises(InvalidDataError) as excinfo:
+            decode_frame(data)
+        assert excinfo.value.error_code == 0x1  # PROTOCOL_ERROR
+
+    @pytest.mark.parametrize('invalid_value', [b'\xFF', b'u=1, \x80', b'\x00\xff'])
+    def test_priority_update_frame_with_non_ascii_field_fails(self, invalid_value):
+        data = (
+            (4 + len(invalid_value)).to_bytes(3, 'big') +
+            b'\x10\x00\x00\x00\x00\x00' +
+            b'\x00\x00\x00\x04' +
+            invalid_value
+        )
         with pytest.raises(InvalidFrameError):
             decode_frame(data)
 
