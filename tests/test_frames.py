@@ -1,7 +1,7 @@
 from hyperframe.frame import (
     Frame, Flags, DataFrame, PriorityFrame, RstStreamFrame, SettingsFrame,
     PushPromiseFrame, PingFrame, GoAwayFrame, WindowUpdateFrame, HeadersFrame,
-    ContinuationFrame, AltSvcFrame, ExtensionFrame
+    ContinuationFrame, AltSvcFrame, OriginFrame, ExtensionFrame
 )
 from hyperframe.exceptions import (
     UnknownFrameError, InvalidPaddingError, InvalidFrameError, InvalidDataError
@@ -70,6 +70,15 @@ class TestGeneralFrameBehaviour:
         )
         assert frame.type == 0xFF
         assert length == 0x59
+        assert frame.flag_byte == 0x09
+
+    def test_raw_flag_byte_is_preserved(self):
+        frame, length = Frame.parse_frame_header(
+            b'\x00\x00\x00\x08\x09\x00\x00\x00\x00'
+        )
+        assert isinstance(frame, WindowUpdateFrame)
+        assert length == 0
+        assert frame.flags == set()
         assert frame.flag_byte == 0x09
 
     def test_parse_body_unknown_type(self):
@@ -1191,6 +1200,114 @@ class TestAltSvcFrame:
             AltSvcFrame(
                 stream_id=0, origin=b'hello', field=u'h2=":8000"; ma=60'
             )
+
+
+class TestOriginFrame:
+    payload = (
+        b'\x00\x00\x2E\x0C\x00\x00\x00\x00\x00' +  # Frame header
+        b'\x00\x13https://example.com' +
+        b'\x00\x17https://www.example.com'
+    )
+
+    def test_repr(self):
+        f = OriginFrame()
+        assert repr(f).endswith("origin_entries=[]")
+        f.origin_entries = ['https://example.com']
+        assert repr(f).endswith("origin_entries=['https://example.com']")
+
+    def test_origin_frame_has_no_flags(self):
+        f = OriginFrame()
+        flags = f.parse_flags(0xFF)
+
+        assert not flags
+        assert isinstance(flags, Flags)
+
+    def test_origin_frame_serializes_properly(self):
+        f = OriginFrame()
+        f.origin_entries = ['https://example.com', 'https://www.example.com']
+
+        assert f.serialize() == self.payload
+
+    def test_origin_frame_parses_properly(self):
+        f = decode_frame(self.payload)
+
+        assert isinstance(f, OriginFrame)
+        assert f.flags == set()
+        assert f.origin_entries == ['https://example.com', 'https://www.example.com']
+        assert f.body_len == 46
+
+    def test_origin_frame_with_no_entries_parses_properly(self):
+        f = decode_frame(b'\x00\x00\x00\x0C\x00\x00\x00\x00\x00')
+
+        assert isinstance(f, OriginFrame)
+        assert f.origin_entries == []
+        assert f.body_len == 0
+
+    def test_origin_frame_parses_ports_and_ipv6_origins(self):
+        origins = ['https://example.com:8443', 'https://[::1]:8443', 'http://example.org']
+        body = b''.join(struct.pack('!H', len(origin)) + origin.encode('ascii') for origin in origins)
+        data = len(body).to_bytes(3, 'big') + b'\x0C\x00\x00\x00\x00\x00' + body
+        f = decode_frame(data)
+
+        assert f.origin_entries == origins
+
+    def test_origin_frame_reparse_replaces_entries(self):
+        f = OriginFrame(origin_entries=['https://stale.example'])
+        body = memoryview(b'\x00\x13https://example.com')
+
+        f.parse_body(body)
+        assert f.origin_entries == ['https://example.com']
+
+        f.parse_body(body)
+        assert f.origin_entries == ['https://example.com']
+
+    def test_origin_frame_never_has_a_stream(self):
+        with pytest.raises(InvalidDataError):
+            OriginFrame(1)
+
+    @pytest.mark.parametrize('flag_byte', [0x01, 0x0F, 0xF0])
+    def test_origin_frame_preserves_raw_flags(self, flag_byte):
+        data = b'\x00\x00\x00\x0C' + bytes([flag_byte]) + b'\x00\x00\x00\x00'
+        f = decode_frame(data)
+
+        assert f.flags == set()
+        assert f.flag_byte == flag_byte
+        assert (f.flag_byte & OriginFrame.RESERVED_FLAGS) == (flag_byte & 0x0F)
+
+    @pytest.mark.parametrize('invalid_origin', [
+        b'\xff',
+        b'https://exa\xffmple.com',
+    ])
+    def test_origin_frame_ignores_non_ascii_origin_entries(self, invalid_origin):
+        body = (
+            struct.pack('!H', len(invalid_origin)) + invalid_origin +
+            b'\x00\x13https://example.com'
+        )
+        data = len(body).to_bytes(3, 'big') + b'\x0C\x00\x00\x00\x00\x00' + body
+        f = decode_frame(data)
+
+        assert f.origin_entries == ['https://example.com']
+
+    def test_origin_frame_does_not_validate_origin_serialization(self):
+        # Origin serialization validation is left to library users.
+        origins = ['not-an-origin', '', 'https://*.example.com']
+        body = b''.join(struct.pack('!H', len(origin)) + origin.encode('ascii') for origin in origins)
+        data = len(body).to_bytes(3, 'big') + b'\x0C\x00\x00\x00\x00\x00' + body
+        f = decode_frame(data)
+
+        assert f.origin_entries == origins
+
+    def test_origin_frame_with_truncated_origin_fails(self):
+        # Declares an origin length of 5 bytes, but only 3 are present.
+        data = b'\x00\x00\x05\x0C\x00\x00\x00\x00\x00\x00\x05abc'
+        with pytest.raises(InvalidFrameError):
+            decode_frame(data)
+
+    def test_origin_frame_with_incomplete_origin_length_fails(self):
+        # Body only has a single byte, too short for the 16-bit length.
+        data = b'\x00\x00\x01\x0C\x00\x00\x00\x00\x00\x00'
+        with pytest.raises(InvalidFrameError):
+            decode_frame(data)
 
 
 class TestExtensionFrame:

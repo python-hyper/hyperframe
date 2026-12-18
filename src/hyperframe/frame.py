@@ -78,6 +78,9 @@ class Frame:
         #: The frame length, excluding the nine-byte header.
         self.body_len = 0
 
+        #: The raw flag byte from the frame header, including undefined flags.
+        self.flag_byte = 0
+
         for flag in flags:
             self.flags.add(flag)
 
@@ -158,6 +161,7 @@ class Frame:
         return (frame, length)
 
     def parse_flags(self, flag_byte: int) -> Flags:
+        self.flag_byte = flag_byte
         for flag, flag_bit in self.defined_flags:
             if flag_byte & flag_bit:
                 self.flags.add(flag)
@@ -934,6 +938,57 @@ class AltSvcFrame(Frame):
         self.body_len = len(data)
 
 
+class OriginFrame(Frame):
+    """
+    RFC 8336: The ORIGIN HTTP/2 Frame
+    https://datatracker.ietf.org/doc/html/rfc8336
+    """
+
+    type = 0x0C
+
+    stream_association = _STREAM_ASSOC_NO_STREAM
+
+    #: Flags reserved for backwards-incompatible changes (RFC 8336, Section 2.2).
+    RESERVED_FLAGS = 0x0F
+
+    def __init__(self, stream_id: int = 0, origin_entries: list[str] | None = None, **kwargs: Any) -> None:
+        super().__init__(stream_id, **kwargs)
+
+        #: The list of origin entries (as ASCII strings) contained in this frame.
+        self.origin_entries: list[str] = origin_entries or []
+
+    def _body_repr(self) -> str:
+        return f"origin_entries={self.origin_entries!r}"
+
+    def serialize_body(self) -> bytes:
+        return b"".join([_STRUCT_H.pack(len(origin)) + origin.encode("ascii") for origin in self.origin_entries])
+
+    def parse_body(self, data: memoryview) -> None:
+        self.origin_entries = []
+        offset = 0
+        while offset < len(data):
+            if offset + _STRUCT_H.size > len(data):
+                msg = "Invalid ORIGIN frame body - invalid origin length at offset {offset}."
+                raise InvalidFrameError(msg)
+
+            origin_len = _STRUCT_H.unpack_from(data, offset)[0]
+            offset += _STRUCT_H.size
+            origin_end = offset + origin_len
+            if origin_end > len(data):
+                msg = "Invalid ORIGIN frame body - invalid origin at offset {offset}."
+                raise InvalidFrameError(msg)
+
+            raw_origin = data[offset:origin_end].tobytes()
+            offset = origin_end
+
+            if not raw_origin.isascii():
+                continue
+
+            self.origin_entries.append(raw_origin.decode("ascii"))
+
+        self.body_len = len(data)
+
+
 class ExtensionFrame(Frame):
     """
     ExtensionFrame is used to wrap frames which are not natively interpretable
@@ -987,6 +1042,7 @@ def _raw_data_repr(data: bytes | None) -> str:
     return "<hex:" + r + ">"
 
 
+# https://www.iana.org/assignments/http2-parameters
 _FRAME_CLASSES: list[type[Frame]] = [
     DataFrame,
     HeadersFrame,
@@ -999,6 +1055,7 @@ _FRAME_CLASSES: list[type[Frame]] = [
     WindowUpdateFrame,
     ContinuationFrame,
     AltSvcFrame,
+    OriginFrame,
 ]
 #: FRAMES maps the type byte for each frame to the class used to represent that
 #: frame.
