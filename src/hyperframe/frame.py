@@ -217,7 +217,7 @@ class Padding:
     def parse_padding_data(self, data: memoryview) -> int:
         if "PADDED" in self.flags:  # type: ignore
             try:
-                self.pad_length = struct.unpack("!B", data[:1])[0]
+                self.pad_length = struct.unpack_from("!B", data)[0]
             except struct.error as err:
                 msg = "Invalid Padding data"
                 raise InvalidFrameError(msg) from err
@@ -270,7 +270,7 @@ class Priority:
 
     def parse_priority_data(self, data: memoryview) -> int:
         try:
-            self.depends_on, self.stream_weight = _STRUCT_LB.unpack(data[:5])
+            self.depends_on, self.stream_weight = _STRUCT_LB.unpack_from(data)
         except struct.error as err:
             msg = "Invalid Priority data"
             raise InvalidFrameError(msg) from err
@@ -487,7 +487,7 @@ class SettingsFrame(Frame):
         body_len = 0
         for i in range(0, len(data), 6):
             try:
-                name, value = _STRUCT_HL.unpack(data[i:i+6])
+                name, value = _STRUCT_HL.unpack_from(data, i)
             except struct.error as err:
                 msg = "Invalid SETTINGS body"
                 raise InvalidFrameError(msg) from err
@@ -562,9 +562,7 @@ class PushPromiseFrame(Padding, Frame):
         padding_data_length = self.parse_padding_data(data)
 
         try:
-            self.promised_stream_id = _STRUCT_L.unpack(
-                data[padding_data_length:padding_data_length + 4],
-            )[0]
+            self.promised_stream_id = _STRUCT_L.unpack_from(data, padding_data_length)[0]
         except struct.error as err:
             msg = "Invalid PUSH_PROMISE body"
             raise InvalidFrameError(msg) from err
@@ -682,9 +680,7 @@ class GoAwayFrame(Frame):
 
     def parse_body(self, data: memoryview) -> None:
         try:
-            self.last_stream_id, self.error_code = _STRUCT_LL.unpack(
-                data[:8],
-            )
+            self.last_stream_id, self.error_code = _STRUCT_LL.unpack_from(data)
         except struct.error as err:
             msg = "Invalid GOAWAY body."
             raise InvalidFrameError(msg) from err
@@ -902,7 +898,7 @@ class AltSvcFrame(Frame):
 
     def parse_body(self, data: memoryview) -> None:
         try:
-            origin_len = _STRUCT_H.unpack(data[0:2])[0]
+            origin_len = _STRUCT_H.unpack_from(data)[0]
             self.origin = data[2:2+origin_len].tobytes()
 
             if len(self.origin) != origin_len:
