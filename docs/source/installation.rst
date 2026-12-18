@@ -8,14 +8,7 @@ hyperframe is trivial to install from the Python Package Index. Simply run:
     $ pip install hyperframe
 
 Alternatively, feel free to download one of the release tarballs from
-`our GitHub page`_, extract it to your favourite directory, and then run
-
-.. code-block:: console
-
-    $ python setup.py install
-
-hyperframe has no external dependencies.
-
+`our GitHub page`_, extract it and use it in your project.
 
 
 .. _our GitHub page: https://github.com/python-hyper/hyperframe

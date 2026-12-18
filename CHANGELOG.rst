@@ -6,10 +6,13 @@ dev
 
 **API Changes (Backward Compatible)**
 
+- New frame: ``OriginFrame`` as defined in RFC 8336.
+- New frame: ``PriorityUpdateFrame`` as defined in RFC 9218.
+- New setting: ``NO_RFC7540_PRIORITIES`` as defined in RFC 9218.
 - ``Frame.serialize(max_size=...)`` accepts a negotiated maximum frame body
   length, including for extension frames. The default is the 24-bit wire limit.
 - Setting Identifier are now correctly serialized as 16-bit values, instead of 8-bit.
-- PushPromiseFrame, GoAwayFrame, WindowUpdateFrame, and `depends_on` priority data
+- PushPromiseFrame, GoAwayFrame, WindowUpdateFrame, and ``depends_on`` priority data
   now correctly mask off the reserved bit during parsing and serialization of stream
   IDs and window increments, as per RFC 9113, Sections 4.1, 6.3, 6.6, 6.8 and 6.9.
 - Support for Python 3.14 has been added.
