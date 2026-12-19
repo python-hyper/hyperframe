@@ -221,6 +221,13 @@ class TestGeneralFrameBehaviour:
         with pytest.raises(InvalidFrameError):
             f.serialize()
 
+    @pytest.mark.parametrize('pad_length', [-1, 256])
+    def test_serialize_rejects_out_of_range_padding_length(self, pad_length):
+        f = DataFrame(1, data=b'hello', pad_length=pad_length, flags=['PADDED'])
+
+        with pytest.raises(InvalidDataError):
+            f.serialize()
+
 
 class TestDataFrame:
     payload = b'\x00\x00\x08\x00\x01\x00\x00\x00\x01testdata'
@@ -409,6 +416,14 @@ class TestPriorityFrame:
         decoded = decode_frame(f.serialize())
         assert decoded.exclusive is False
         assert decoded.depends_on == 4
+
+    @pytest.mark.parametrize('stream_weight', [-1, 256])
+    def test_priority_frame_rejects_out_of_range_stream_weight(self, stream_weight):
+        f = PriorityFrame(1)
+        f.stream_weight = stream_weight
+
+        with pytest.raises(InvalidDataError):
+            f.serialize()
 
     def test_priority_frame_invalid(self):
         with pytest.raises(InvalidFrameError):
