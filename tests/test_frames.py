@@ -82,6 +82,18 @@ class TestGeneralFrameBehaviour:
         assert frame.flags == set()
         assert frame.flag_byte == 0x09
 
+    def test_reparsing_frame_clears_previous_flags_and_padding(self):
+        frame = DataFrame(1)
+        frame.parse_flags(0x08)
+        frame.parse_body(memoryview(b'\x02abc'))
+        assert frame.pad_length == 2
+        assert frame.data == b'a'
+
+        frame.parse_flags(0)
+        frame.parse_body(memoryview(b'abc'))
+        assert frame.pad_length == 0
+        assert frame.data == b'abc'
+
     def test_parse_body_unknown_type(self):
         frame = decode_frame(
             b'\x00\x00\x0C\xFF\x00\x00\x00\x00\x01hello world!'
@@ -648,6 +660,12 @@ class TestSettingsFrame:
         assert new_f.settings[0xFFFE] == 12345
         assert new_f.settings[0xFFFF] == 54321
 
+    def test_settings_reparse_clears_previous_entries(self):
+        f = SettingsFrame()
+        f.parse_body(memoryview(struct.pack('!HL', SettingsFrame.ENABLE_PUSH, 1)))
+        f.parse_body(memoryview(b''))
+        assert f.settings == {}
+
     def test_settings_frame_serializes_with_large_setting_ids(self):
         f = SettingsFrame()
         f.settings[0xFFFE] = 12345
@@ -758,6 +776,12 @@ class TestPushPromiseFrame:
 
         with pytest.raises(InvalidFrameError):
             decode_frame(s)
+
+    def test_push_promise_padding_cannot_exceed_payload_area(self):
+        # PADDED = 1 byte, promised stream ID = 4 bytes, padding = 10 bytes.
+        data = b'\x00\x00\x0E\x05\x08\x00\x00\x00\x01\x0A\x00\x00\x00\x02' + b'x'*9
+        with pytest.raises(InvalidPaddingError):
+            decode_frame(data)
 
 
 class TestPingFrame:
@@ -916,6 +940,12 @@ class TestGoAwayFrame:
             b'\x00\x00\x00\x20' +                      # Error Code
             b'hello'                                   # Additional data
         )
+
+    def test_goaway_reparse_clears_additional_data(self):
+        f = GoAwayFrame()
+        f.parse_body(memoryview(b'\x00\x00\x00\x40\x00\x00\x00\x20hello'))
+        f.parse_body(memoryview(b'\x00\x00\x00\x40\x00\x00\x00\x20'))
+        assert f.additional_data == b''
 
 
 class TestWindowUpdateFrame:
@@ -1207,6 +1237,10 @@ class TestAltSvcFrame:
             AltSvcFrame(
                 stream_id=0, origin=b'hello', field=u'h2=":8000"; ma=60'
             )
+
+    def test_altsvc_origin_and_stream_id_must_be_mutually_exclusive(self):
+        with pytest.raises(InvalidDataError):
+            decode_frame(self.payload_with_origin_and_stream)
 
 
 class TestOriginFrame:
