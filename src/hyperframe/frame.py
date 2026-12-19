@@ -853,6 +853,10 @@ class HeadersFrame(Padding, Priority, Frame):
         if "PRIORITY" in self.flags:
             priority_data_length = self.parse_priority_data(data)
             data = data[priority_data_length:]
+        else:
+            self.depends_on = 0
+            self.stream_weight = 0
+            self.exclusive = False
 
         if self.pad_length and len(data) < self.pad_length:
             msg = "Padding is too long."

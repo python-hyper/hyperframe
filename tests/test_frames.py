@@ -1083,6 +1083,18 @@ class TestHeadersFrame:
         assert f.exclusive is True
         assert f.body_len == 5
 
+    def test_headers_frame_reparse_without_priority_clears_priority_fields(self):
+        f = HeadersFrame(1)
+        f.parse_flags(0x20)
+        f.parse_body(memoryview(b'\x80\x00\x00\x04\x40'))
+        assert (f.depends_on, f.stream_weight, f.exclusive) == (4, 64, True)
+
+        f.parse_flags(0)
+        f.parse_body(memoryview(b'headers'))
+
+        assert (f.depends_on, f.stream_weight, f.exclusive) == (0, 0, False)
+        assert f.data == b'headers'
+
     def test_headers_frame_with_priority_serializes_properly(self):
         # This test also tests that we can receive a HEADERS frame with no
         # actual headers on it. This is technically possible.
