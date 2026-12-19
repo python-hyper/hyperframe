@@ -82,6 +82,18 @@ class TestGeneralFrameBehaviour:
         assert frame.flags == set()
         assert frame.flag_byte == 0x09
 
+    def test_reparsing_frame_clears_previous_flags_and_padding(self):
+        frame = DataFrame(1)
+        frame.parse_flags(0x08)
+        frame.parse_body(memoryview(b'\x02abc'))
+        assert frame.pad_length == 2
+        assert frame.data == b'a'
+
+        frame.parse_flags(0)
+        frame.parse_body(memoryview(b'abc'))
+        assert frame.pad_length == 0
+        assert frame.data == b'abc'
+
     def test_parse_body_unknown_type(self):
         frame = decode_frame(
             b'\x00\x00\x0C\xFF\x00\x00\x00\x00\x01hello world!'
@@ -207,6 +219,13 @@ class TestGeneralFrameBehaviour:
         f = DataFrame(1, data=b'x' * 0xFFFFFF, flags=['PADDED'])
 
         with pytest.raises(InvalidFrameError):
+            f.serialize()
+
+    @pytest.mark.parametrize('pad_length', [-1, 256])
+    def test_serialize_rejects_out_of_range_padding_length(self, pad_length):
+        f = DataFrame(1, data=b'hello', pad_length=pad_length, flags=['PADDED'])
+
+        with pytest.raises(InvalidDataError):
             f.serialize()
 
 
@@ -397,6 +416,14 @@ class TestPriorityFrame:
         decoded = decode_frame(f.serialize())
         assert decoded.exclusive is False
         assert decoded.depends_on == 4
+
+    @pytest.mark.parametrize('stream_weight', [-1, 256])
+    def test_priority_frame_rejects_out_of_range_stream_weight(self, stream_weight):
+        f = PriorityFrame(1)
+        f.stream_weight = stream_weight
+
+        with pytest.raises(InvalidDataError):
+            f.serialize()
 
     def test_priority_frame_invalid(self):
         with pytest.raises(InvalidFrameError):
@@ -648,6 +675,12 @@ class TestSettingsFrame:
         assert new_f.settings[0xFFFE] == 12345
         assert new_f.settings[0xFFFF] == 54321
 
+    def test_settings_reparse_clears_previous_entries(self):
+        f = SettingsFrame()
+        f.parse_body(memoryview(struct.pack('!HL', SettingsFrame.ENABLE_PUSH, 1)))
+        f.parse_body(memoryview(b''))
+        assert f.settings == {}
+
     def test_settings_frame_serializes_with_large_setting_ids(self):
         f = SettingsFrame()
         f.settings[0xFFFE] = 12345
@@ -758,6 +791,12 @@ class TestPushPromiseFrame:
 
         with pytest.raises(InvalidFrameError):
             decode_frame(s)
+
+    def test_push_promise_padding_cannot_exceed_payload_area(self):
+        # PADDED = 1 byte, promised stream ID = 4 bytes, padding = 10 bytes.
+        data = b'\x00\x00\x0E\x05\x08\x00\x00\x00\x01\x0A\x00\x00\x00\x02' + b'x'*9
+        with pytest.raises(InvalidPaddingError):
+            decode_frame(data)
 
 
 class TestPingFrame:
@@ -917,6 +956,12 @@ class TestGoAwayFrame:
             b'hello'                                   # Additional data
         )
 
+    def test_goaway_reparse_clears_additional_data(self):
+        f = GoAwayFrame()
+        f.parse_body(memoryview(b'\x00\x00\x00\x40\x00\x00\x00\x20hello'))
+        f.parse_body(memoryview(b'\x00\x00\x00\x40\x00\x00\x00\x20'))
+        assert f.additional_data == b''
+
 
 class TestWindowUpdateFrame:
     def test_repr(self):
@@ -1037,6 +1082,18 @@ class TestHeadersFrame:
         assert f.stream_weight == 64
         assert f.exclusive is True
         assert f.body_len == 5
+
+    def test_headers_frame_reparse_without_priority_clears_priority_fields(self):
+        f = HeadersFrame(1)
+        f.parse_flags(0x20)
+        f.parse_body(memoryview(b'\x80\x00\x00\x04\x40'))
+        assert (f.depends_on, f.stream_weight, f.exclusive) == (4, 64, True)
+
+        f.parse_flags(0)
+        f.parse_body(memoryview(b'headers'))
+
+        assert (f.depends_on, f.stream_weight, f.exclusive) == (0, 0, False)
+        assert f.data == b'headers'
 
     def test_headers_frame_with_priority_serializes_properly(self):
         # This test also tests that we can receive a HEADERS frame with no
@@ -1207,6 +1264,10 @@ class TestAltSvcFrame:
             AltSvcFrame(
                 stream_id=0, origin=b'hello', field=u'h2=":8000"; ma=60'
             )
+
+    def test_altsvc_origin_and_stream_id_must_be_mutually_exclusive(self):
+        with pytest.raises(InvalidDataError):
+            decode_frame(self.payload_with_origin_and_stream)
 
 
 class TestOriginFrame:

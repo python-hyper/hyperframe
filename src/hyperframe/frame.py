@@ -162,6 +162,7 @@ class Frame:
 
     def parse_flags(self, flag_byte: int) -> Flags:
         self.flag_byte = flag_byte
+        self.flags = Flags(self.defined_flags)
         for flag, flag_bit in self.defined_flags:
             if flag_byte & flag_bit:
                 self.flags.add(flag)
@@ -228,10 +229,14 @@ class Padding:
 
     def serialize_padding_data(self) -> bytes:
         if "PADDED" in self.flags:  # type: ignore
+            if not 0 <= self.pad_length <= 0xFF:
+                msg = f"Invalid padding length: {self.pad_length}"
+                raise InvalidDataError(msg)
             return _STRUCT_B.pack(self.pad_length)
         return b""
 
     def parse_padding_data(self, data: memoryview) -> int:
+        self.pad_length = 0
         if "PADDED" in self.flags:  # type: ignore
             try:
                 self.pad_length = struct.unpack_from("!B", data)[0]
@@ -278,6 +283,9 @@ class Priority:
         self.exclusive = exclusive
 
     def serialize_priority_data(self) -> bytes:
+        if not 0 <= self.stream_weight <= 0xFF:
+            msg = f"Invalid priority stream weight: {self.stream_weight}"
+            raise InvalidDataError(msg)
         masked_depends_on = self.depends_on & 0x7FFFFFFF  # mask off the exclusive bit, RFC 9113, Section 6.3
         exclusive = 0x80000000 if self.exclusive else 0
         return _STRUCT_LB.pack(
@@ -497,6 +505,8 @@ class SettingsFrame(Frame):
         return b"".join(entries)
 
     def parse_body(self, data: memoryview) -> None:
+        self.settings = {}
+
         if "ACK" in self.flags and len(data) > 0:
             msg = f"SETTINGS ack frame must not have payload: got {len(data)} bytes"
             raise InvalidDataError(msg)
@@ -607,9 +617,11 @@ class PushPromiseFrame(Padding, Frame):
             msg = f"Invalid PUSH_PROMISE promised stream id: {self.promised_stream_id}"
             raise InvalidDataError(msg)
 
-        if self.pad_length and len(data) < self.pad_length:
-            msg = "Padding is too long."
-            raise InvalidPaddingError(msg)
+        if self.pad_length:
+            padded_data_length = len(data) - padding_data_length - _STRUCT_L.size
+            if padded_data_length < self.pad_length:
+                msg = "Padding is too long."
+                raise InvalidPaddingError(msg)
 
         self.data = data[padding_data_length+_STRUCT_L.size:len(data)-self.pad_length].tobytes()
         self.body_len = len(data)
@@ -713,9 +725,7 @@ class GoAwayFrame(Frame):
         # mask off the reserved bit, RFC 9113, Section 6.8
         self.last_stream_id = self.last_stream_id & 0x7FFFFFFF
         self.body_len = len(data)
-
-        if len(data) > 8:
-            self.additional_data = data[8:].tobytes()
+        self.additional_data = data[8:].tobytes()
 
 
 class WindowUpdateFrame(Frame):
@@ -843,6 +853,10 @@ class HeadersFrame(Padding, Priority, Frame):
         if "PRIORITY" in self.flags:
             priority_data_length = self.parse_priority_data(data)
             data = data[priority_data_length:]
+        else:
+            self.depends_on = 0
+            self.stream_weight = 0
+            self.exclusive = False
 
         if self.pad_length and len(data) < self.pad_length:
             msg = "Padding is too long."
@@ -940,6 +954,10 @@ class AltSvcFrame(Frame):
             msg = "Invalid ALTSVC frame body."
             raise InvalidFrameError(msg) from err
 
+        if (self.stream_id == 0) == (len(self.origin) == 0):
+            msg = "Invalid ALTSVC frame body - origin and stream ID are mutually exclusive."
+            raise InvalidDataError(msg)
+
         self.body_len = len(data)
 
 
@@ -973,14 +991,14 @@ class OriginFrame(Frame):
         offset = 0
         while offset < len(data):
             if offset + _STRUCT_H.size > len(data):
-                msg = "Invalid ORIGIN frame body - invalid origin length at offset {offset}."
+                msg = f"Invalid ORIGIN frame body - invalid origin length at offset {offset}."
                 raise InvalidFrameError(msg)
 
             origin_len = _STRUCT_H.unpack_from(data, offset)[0]
             offset += _STRUCT_H.size
             origin_end = offset + origin_len
             if origin_end > len(data):
-                msg = "Invalid ORIGIN frame body - invalid origin at offset {offset}."
+                msg = f"Invalid ORIGIN frame body - invalid origin at offset {offset}."
                 raise InvalidFrameError(msg)
 
             raw_origin = data[offset:origin_end].tobytes()
