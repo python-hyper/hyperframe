@@ -1,8 +1,8 @@
 Release History
 ===============
 
-dev
----
+6.2.0 (2026-12-20)
+------------------
 
 **API Changes (Backward Compatible)**
 

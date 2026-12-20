@@ -2,7 +2,7 @@
 # https://packaging.python.org/en/latest/specifications/pyproject-toml/
 
 [build-system]
-requires = ["setuptools>=82", "wheel>=0.46.3"]
+requires = ["setuptools>=82", "wheel>=0.46.3", "setuptools_scm>=10.3.4"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -28,6 +28,7 @@ dynamic = ["version"]
 classifiers = [
   "Development Status :: 5 - Production/Stable",
   "Intended Audience :: Developers",
+  "Typing :: Typed",
   "Programming Language :: Python",
   "Programming Language :: Python :: 3 :: Only",
   "Programming Language :: Python :: 3",
@@ -81,13 +82,14 @@ where = [ "src" ]
 [tool.setuptools.package-data]
 hyperframe = [ "py.typed" ]
 
-[tool.setuptools.dynamic]
-version = { attr = "hyperframe.__version__" }
+[tool.setuptools_scm]
+version_file   = "src/hyperframe/_version.py"
 
 [tool.check-manifest]
 ignore = [
   "Makefile",
   "tests/http2-frame-test-case",
+  "src/hyperframe/_version.py",
 ]
 
 [tool.ruff]
