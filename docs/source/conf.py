@@ -6,12 +6,14 @@
 # -- Project information -----------------------------------------------------
 # https://www.sphinx-doc.org/en/master/usage/configuration.html#project-information
 
+import datetime
+
 from hyperframe import __version__
 
 # -- Project information -----------------------------------------------------
 
 project = "hyperframe"
-copyright = "2020-2026, Cory Benfield and python-hyper contributors"
+copyright = f"2020-{datetime.datetime.now(datetime.UTC).year}, Cory Benfield and python-hyper contributors"
 author = "Cory Benfield and python-hyper contributors"
 release = __version__
 
@@ -38,6 +40,8 @@ html_theme = 'alabaster'
 html_static_path = ['_static']
 
 html_theme_options = {
-    'github_user': 'python-hyper',
-    'github_repo': 'hyperframe',
+    "github_user":     "python-hyper",
+    "github_repo":     "hyperframe",
+    "page_width":      "auto",
+    "show_powered_by": False,
 }
