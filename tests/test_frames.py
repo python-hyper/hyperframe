@@ -1528,6 +1528,12 @@ class TestPriorityUpdateFrame:
 
 
 class TestExtensionFrame:
+    @pytest.mark.parametrize("extra", [0, 1, 16384])
+    def test_repr_preview(self, extra):
+        frame = ExtensionFrame(255, 1, body=bytes(range(10)) + b"\xff" * extra)
+        suffix = "..." if extra else ""
+        assert repr(frame).endswith(f"body=<hex:00010203040506070809{suffix}>")
+
     def test_repr(self):
         f = ExtensionFrame(0xFF, 1, 42, b'hello')
         assert repr(f).endswith("type=255, flag_byte=42, body_len=5, body=<hex:68656c6c6f>")

@@ -1111,9 +1111,9 @@ class ExtensionFrame(Frame):
 def _raw_data_repr(data: bytes | None) -> str:
     if not data:
         return "None"
-    r = binascii.hexlify(data).decode("ascii")
-    if len(r) > 20:
-        r = r[:20] + "..."
+    r = binascii.hexlify(data[:10]).decode("ascii")
+    if len(data) > 10:
+        r += "..."
     return "<hex:" + r + ">"
 
 
