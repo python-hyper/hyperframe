@@ -1,6 +1,17 @@
 Release History
 ===============
 
+6.2.1 (2026-12-21)
+------------------
+
+**API Changes (Backward Compatible)**
+
+- Update documentation theme and metadata
+
+**Bugfix**
+
+- ExtensionFrame: limit amount of displayed frame repr hex encoding
+
 6.2.0 (2026-12-20)
 ------------------
 
