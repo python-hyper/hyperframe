@@ -6,7 +6,7 @@ hyperframe: Pure-Python HTTP/2 framing
     :target: https://github.com/python-hyper/hyperframe/actions
     :alt: Build Status
 .. image:: https://readthedocs.org/projects/hyperframe/badge/?version=latest
-    :target: https://hyperframe.readthedocs.io/en/latest/
+    :target: https://python-hyper.org/projects/hyperframe/
     :alt: Documentation Status
 
 .. image:: https://raw.github.com/python-hyper/documentation/master/source/logo/hyper-black-bg-white.png
@@ -38,6 +38,11 @@ The primary references are:
 .. _RFC 9113: https://datatracker.ietf.org/doc/html/rfc9113
 .. _RFC 8336: https://datatracker.ietf.org/doc/html/rfc8336
 .. _RFC 9218: https://datatracker.ietf.org/doc/html/rfc9218
+
+Documentation
+=============
+
+Documentation is available at https://python-hyper.org/projects/hyperframe/ .
 
 Contributing
 ============
