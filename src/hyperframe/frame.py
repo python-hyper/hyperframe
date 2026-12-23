@@ -139,16 +139,14 @@ class Frame:
             Added ``strict`` parameter to accommodate :class:`ExtensionFrame`
         """
         try:
-            fields = _STRUCT_HBBBL.unpack(header)
+            length_high, length_low, typ_e, flags, stream_id = _STRUCT_HBBBL.unpack(header)
         except struct.error as err:
             msg = "Invalid frame header"
             raise InvalidFrameError(msg) from err
 
         # First 24 bits are frame length.
-        length = (fields[0] << 8) + fields[1]
-        typ_e = fields[2]
-        flags = fields[3]
-        stream_id = fields[4] & 0x7FFFFFFF # mask off the reserved bit, RFC 9113, Section 4.1
+        length = (length_high << 8) + length_low
+        stream_id &= 0x7FFFFFFF # mask off the reserved bit, RFC 9113, Section 4.1
 
         try:
             frame = FRAMES[typ_e](stream_id)
@@ -182,15 +180,15 @@ class Frame:
         return self._serialize(body, flags, max_size)
 
     def _serialize(self, body: bytes, flags: int, max_size: int) -> bytes:
-        self.body_len = len(body)
+        self.body_len = body_len = len(body)
         limit = min(max_size, FRAME_MAX_ALLOWED_LEN)
-        if self.body_len > limit:
-            msg = f"Frame body exceeds maximum allowed length: {self.body_len} > {limit}"
+        if body_len > limit:
+            msg = f"Frame body exceeds maximum allowed length: {body_len} > {limit}"
             raise InvalidFrameError(msg)
 
         header = _STRUCT_HBBBL.pack(
-            (self.body_len >> 8) & 0xFFFF,  # Length spread over top 24 bits
-            self.body_len & 0xFF,
+            (body_len >> 8) & 0xFFFF,  # Length spread over top 24 bits
+            body_len & 0xFF,
             self.type,
             flags,
             self.stream_id & 0x7FFFFFFF,  # mask off the reserved bit, RFC 9113, Section 4.1
@@ -239,7 +237,7 @@ class Padding:
         self.pad_length = 0
         if "PADDED" in self.flags:  # type: ignore
             try:
-                self.pad_length = struct.unpack_from("!B", data)[0]
+                self.pad_length = _STRUCT_B.unpack_from(data)[0]
             except struct.error as err:
                 msg = "Invalid Padding data"
                 raise InvalidFrameError(msg) from err
@@ -348,13 +346,17 @@ class DataFrame(Padding, Frame):
         self.body_len = len(data)
 
         padding_data_length = self.parse_padding_data(data)
-        data = data[padding_data_length:]
+        if padding_data_length:
+            data = data[padding_data_length:]
 
-        if self.pad_length and len(data) < self.pad_length:
-            msg = "Padding is too long."
-            raise InvalidPaddingError(msg)
+        pad_length = self.pad_length
+        if pad_length:
+            if len(data) < pad_length:
+                msg = "Padding is too long."
+                raise InvalidPaddingError(msg)
+            data = data[:len(data)-pad_length]
 
-        self.data = data[:len(data)-self.pad_length].tobytes()
+        self.data = data.tobytes()
 
 
     @property
@@ -848,7 +850,8 @@ class HeadersFrame(Padding, Priority, Frame):
         self.body_len = len(data)
 
         padding_data_length = self.parse_padding_data(data)
-        data = data[padding_data_length:]
+        if padding_data_length:
+            data = data[padding_data_length:]
 
         if "PRIORITY" in self.flags:
             priority_data_length = self.parse_priority_data(data)
@@ -858,11 +861,14 @@ class HeadersFrame(Padding, Priority, Frame):
             self.stream_weight = 0
             self.exclusive = False
 
-        if self.pad_length and len(data) < self.pad_length:
-            msg = "Padding is too long."
-            raise InvalidPaddingError(msg)
+        pad_length = self.pad_length
+        if pad_length:
+            if len(data) < pad_length:
+                msg = "Padding is too long."
+                raise InvalidPaddingError(msg)
+            data = data[:len(data)-pad_length]
 
-        self.data = data[:len(data)-self.pad_length].tobytes()
+        self.data = data.tobytes()
 
 
 class ContinuationFrame(Frame):
