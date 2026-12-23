@@ -9,6 +9,8 @@ hyperframe: Pure-Python HTTP/2 framing
     :target: https://hyperframe.readthedocs.io/en/latest/
     :alt: Documentation Status
 
+.. image:: https://raw.github.com/python-hyper/documentation/master/source/logo/hyper-black-bg-white.png
+
 This library contains the HTTP/2 framing code used primarily in the
 `python-hyper/h2`_ project. It provides a pure-Python codebase that is capable
 of encoding / decoding between HTTP/2 frames and binary data. It is intended to
@@ -52,13 +54,13 @@ please `read the contribution guidelines`_.
 License
 =======
 
-hyperframe is made available under the MIT License. For more details, see the
+This library is made available under the MIT License. For more details, see the
 ``LICENSE`` file in the repository.
 
 Authors
 =======
 
-hyperframe was created by Cory Benfield, is actively maintained by the
+This library was created by Cory Benfield, is actively maintained by the
 `python-hyper`_ team, with contributions from others.
 
 .. _`python-hyper`: https://github.com/python-hyper

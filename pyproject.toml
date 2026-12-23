@@ -41,9 +41,9 @@ classifiers = [
 ]
 
 [project.urls]
-"Homepage" = "https://github.com/python-hyper/hyperframe/"
-"Bug Reports" = "https://github.com/python-hyper/hyperframe/issues"
-"Source" = "https://github.com/python-hyper/hyperframe/"
+"Homepage"      = "https://github.com/python-hyper/hyperframe/"
+"Bug Reports"   = "https://github.com/python-hyper/hyperframe/issues"
+"Source"        = "https://github.com/python-hyper/hyperframe/"
 "Documentation" = "https://python-hyper.org/"
 
 [dependency-groups]
