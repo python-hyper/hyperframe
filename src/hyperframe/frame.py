@@ -139,16 +139,14 @@ class Frame:
             Added ``strict`` parameter to accommodate :class:`ExtensionFrame`
         """
         try:
-            fields = _STRUCT_HBBBL.unpack(header)
+            length_high, length_low, typ_e, flags, stream_id = _STRUCT_HBBBL.unpack(header)
         except struct.error as err:
             msg = "Invalid frame header"
             raise InvalidFrameError(msg) from err
 
         # First 24 bits are frame length.
-        length = (fields[0] << 8) + fields[1]
-        typ_e = fields[2]
-        flags = fields[3]
-        stream_id = fields[4] & 0x7FFFFFFF # mask off the reserved bit, RFC 9113, Section 4.1
+        length = (length_high << 8) + length_low
+        stream_id &= 0x7FFFFFFF # mask off the reserved bit, RFC 9113, Section 4.1
 
         try:
             frame = FRAMES[typ_e](stream_id)
@@ -239,7 +237,7 @@ class Padding:
         self.pad_length = 0
         if "PADDED" in self.flags:  # type: ignore
             try:
-                self.pad_length = struct.unpack_from("!B", data)[0]
+                self.pad_length = _STRUCT_B.unpack_from(data)[0]
             except struct.error as err:
                 msg = "Invalid Padding data"
                 raise InvalidFrameError(msg) from err
@@ -348,13 +346,16 @@ class DataFrame(Padding, Frame):
         self.body_len = len(data)
 
         padding_data_length = self.parse_padding_data(data)
-        data = data[padding_data_length:]
+        if padding_data_length:
+            data = data[padding_data_length:]
 
-        if self.pad_length and len(data) < self.pad_length:
-            msg = "Padding is too long."
-            raise InvalidPaddingError(msg)
+        if self.pad_length:
+            if len(data) < self.pad_length:
+                msg = "Padding is too long."
+                raise InvalidPaddingError(msg)
+            data = data[:len(data)-self.pad_length]
 
-        self.data = data[:len(data)-self.pad_length].tobytes()
+        self.data = data.tobytes()
 
 
     @property
@@ -848,7 +849,8 @@ class HeadersFrame(Padding, Priority, Frame):
         self.body_len = len(data)
 
         padding_data_length = self.parse_padding_data(data)
-        data = data[padding_data_length:]
+        if padding_data_length:
+            data = data[padding_data_length:]
 
         if "PRIORITY" in self.flags:
             priority_data_length = self.parse_priority_data(data)
@@ -858,11 +860,13 @@ class HeadersFrame(Padding, Priority, Frame):
             self.stream_weight = 0
             self.exclusive = False
 
-        if self.pad_length and len(data) < self.pad_length:
-            msg = "Padding is too long."
-            raise InvalidPaddingError(msg)
+        if self.pad_length:
+            if len(data) < self.pad_length:
+                msg = "Padding is too long."
+                raise InvalidPaddingError(msg)
+            data = data[:len(data)-self.pad_length]
 
-        self.data = data[:len(data)-self.pad_length].tobytes()
+        self.data = data.tobytes()
 
 
 class ContinuationFrame(Frame):
