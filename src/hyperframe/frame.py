@@ -180,15 +180,15 @@ class Frame:
         return self._serialize(body, flags, max_size)
 
     def _serialize(self, body: bytes, flags: int, max_size: int) -> bytes:
-        self.body_len = body_len = len(body)
+        self.body_len = len(body)
         limit = min(max_size, FRAME_MAX_ALLOWED_LEN)
-        if body_len > limit:
-            msg = f"Frame body exceeds maximum allowed length: {body_len} > {limit}"
+        if self.body_len > limit:
+            msg = f"Frame body exceeds maximum allowed length: {self.body_len} > {limit}"
             raise InvalidFrameError(msg)
 
         header = _STRUCT_HBBBL.pack(
-            (body_len >> 8) & 0xFFFF,  # Length spread over top 24 bits
-            body_len & 0xFF,
+            (self.body_len >> 8) & 0xFFFF,  # Length spread over top 24 bits
+            self.body_len & 0xFF,
             self.type,
             flags,
             self.stream_id & 0x7FFFFFFF,  # mask off the reserved bit, RFC 9113, Section 4.1
@@ -349,12 +349,11 @@ class DataFrame(Padding, Frame):
         if padding_data_length:
             data = data[padding_data_length:]
 
-        pad_length = self.pad_length
-        if pad_length:
-            if len(data) < pad_length:
+        if self.pad_length:
+            if len(data) < self.pad_length:
                 msg = "Padding is too long."
                 raise InvalidPaddingError(msg)
-            data = data[:len(data)-pad_length]
+            data = data[:len(data)-self.pad_length]
 
         self.data = data.tobytes()
 
@@ -861,12 +860,11 @@ class HeadersFrame(Padding, Priority, Frame):
             self.stream_weight = 0
             self.exclusive = False
 
-        pad_length = self.pad_length
-        if pad_length:
-            if len(data) < pad_length:
+        if self.pad_length:
+            if len(data) < self.pad_length:
                 msg = "Padding is too long."
                 raise InvalidPaddingError(msg)
-            data = data[:len(data)-pad_length]
+            data = data[:len(data)-self.pad_length]
 
         self.data = data.tobytes()
 
