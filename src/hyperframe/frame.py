@@ -1036,9 +1036,11 @@ class PriorityUpdateFrame(Frame):
         return f"stream_id={self.stream_id}, prioritized_stream_id={self.prioritized_stream_id}, priority_field_value={self.priority_field_value}"
 
     def serialize_body(self) -> bytes:
-        body = _STRUCT_L.pack(
-            self.prioritized_stream_id & 0x7FFFFFFF,  # mask off the reserved bit, RFC 9218, Section 7.1
-        )
+        prioritized_stream_id = self.prioritized_stream_id & 0x7FFFFFFF  # mask off the reserved bit, RFC 9218, Section 7.1
+        if prioritized_stream_id == 0:
+            msg = "Invalid PRIORITY_UPDATE frame body - prioritized stream ID must be non-zero."
+            raise InvalidDataError(msg)
+        body = _STRUCT_L.pack(prioritized_stream_id)
         body += self.priority_field_value.encode("ascii")
         return body
 
