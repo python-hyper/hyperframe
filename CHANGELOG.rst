@@ -1,6 +1,13 @@
 Release History
 ===============
 
+Unreleased
+----------
+
+**Bugfix**
+
+- Reject a zero prioritized element ID when serializing ``PriorityUpdateFrame``.
+
 6.2.1 (2026-12-21)
 ------------------
 
