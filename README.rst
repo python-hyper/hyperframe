@@ -1,15 +1,25 @@
 ======================================
-hyperframe: Pure-Python HTTP/2 framing
+hyperframe: Pure-Python HTTP/2 Framing
 ======================================
 
-.. image:: https://github.com/python-hyper/hyperframe/workflows/CI/badge.svg
-    :target: https://github.com/python-hyper/hyperframe/actions
-    :alt: Build Status
-.. image:: https://readthedocs.org/projects/hyperframe/badge/?version=latest
-    :target: https://python-hyper.org/projects/hyperframe/
-    :alt: Documentation Status
+.. container:: align-center
 
-.. image:: https://raw.github.com/python-hyper/documentation/master/source/logo/hyper-black-bg-white.png
+  |ci| |docs| |pypi|
+
+  .. image:: https://raw.github.com/python-hyper/documentation/master/source/logo/hyper-black-bg-white.png
+    :alt: project logo - python-hyper
+    :align: center
+    :height: 100px
+
+.. |ci| image:: https://github.com/python-hyper/hyperframe/workflows/CI/badge.svg
+  :target: https://github.com/python-hyper/hyperframe/actions
+  :alt: Build Status
+.. |docs| image:: https://readthedocs.org/projects/hyperframe/badge/?version=stable
+  :target: https://python-hyper.org/projects/hyperframe/
+  :alt: Documentation Status
+.. |pypi| image:: https://img.shields.io/pypi/v/hyperframe
+  :target: https://pypi.org/project/hyperframe/
+  :alt: PyPI Version
 
 This library contains the HTTP/2 framing code used primarily in the
 `python-hyper/h2`_ project. It provides a pure-Python codebase that is capable
@@ -39,10 +49,34 @@ The primary references are:
 .. _RFC 8336: https://datatracker.ietf.org/doc/html/rfc8336
 .. _RFC 9218: https://datatracker.ietf.org/doc/html/rfc9218
 
+You install it like this:
+
+.. code-block:: shell
+
+    pip install hyperframe
+
+You use it like this:
+
+.. code-block:: python
+
+    import hyperframe.frame
+
+    f = hyperframe.frame.DataFrame(stream_id=5)
+    f.data = b'some binary data'
+    f.flags.add('END_STREAM')
+    f.flags.add('PADDED')
+    f.padding_length = 30
+
+    data = f.serialize()
+
+    new_frame, length = hyperframe.frame.Frame.parse_frame_header(data[:9])
+    new_frame.parse_body(memoryview(data[9:9 + length]))
+
+
 Documentation
 =============
 
-Documentation is available at https://python-hyper.org/projects/hyperframe/ .
+Documentation is available at: https://python-hyper.org/projects/hyperframe/
 
 Contributing
 ============
