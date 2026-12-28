@@ -484,17 +484,20 @@ class SettingsFrame(Frame):
     def __init__(self, stream_id: int = 0, settings: dict[int, int] | None = None, **kwargs: Any) -> None:
         super().__init__(stream_id, **kwargs)
 
-        if settings and "ACK" in self.flags:
-            msg = "Settings must be empty if ACK flag is set."
-            raise InvalidDataError(msg)
-
         #: A dictionary of the setting type byte to the value of the setting.
         self.settings: dict[int, int] = settings or {}
+        self._validate_ack()
+
+    def _validate_ack(self) -> None:
+        if self.settings and "ACK" in self.flags:
+            msg = "Settings must be empty if ACK flag is set."
+            raise InvalidDataError(msg)
 
     def _body_repr(self) -> str:
         return f"settings={self.settings}"
 
     def serialize_body(self) -> bytes:
+        self._validate_ack()
         entries = []
         for setting_identifier, setting_value in self.settings.items():
             # RFC 9113 Section 6.5.1: apply the existing field masks before validation.
