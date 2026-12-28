@@ -4,9 +4,11 @@ Release History
 Unreleased
 ----------
 
-**Bugfix**
+**Bugfixes**
 
 - Reject a zero prioritized element ID when serializing ``PriorityUpdateFrame``.
+- Reject non-empty SETTINGS acknowledgements at serialization time, even
+  when the flags or settings were changed after construction.
 
 6.2.1 (2026-12-21)
 ------------------
@@ -15,7 +17,7 @@ Unreleased
 
 - Update documentation theme and metadata
 
-**Bugfix**
+**Bugfixes**
 
 - ExtensionFrame: limit amount of displayed frame repr hex encoding
 

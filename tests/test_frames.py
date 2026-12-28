@@ -516,11 +516,11 @@ class TestSettingsFrame:
 
     def test_settings_frame_serializes_properly(self):
         f = SettingsFrame()
-        f.parse_flags(0xFF)
         f.settings = self.settings
 
         s = f.serialize()
-        assert s == self.serialized
+        # The malformed fixture used by the parser tests has ACK set.
+        assert s == self.serialized[:4] + b"\x00" + self.serialized[5:]
 
     @pytest.mark.parametrize(
         'make_flags', [list, tuple, iter, lambda flags: (flag for flag in flags)],
@@ -569,6 +569,14 @@ class TestSettingsFrame:
             InvalidDataError, match='Settings must be empty if ACK flag is set.',
         ):
             SettingsFrame(settings=self.settings, flags=make_flags(['ACK']))
+
+    def test_settings_frame_rechecks_ack_before_serializing(self):
+        frame = SettingsFrame()
+        frame.settings[SettingsFrame.HEADER_TABLE_SIZE] = 4096
+        frame.flags.add('ACK')
+
+        with pytest.raises(InvalidDataError, match='Settings must be empty'):
+            frame.serialize()
 
     def test_settings_frame_rejects_ack_payload(self):
         with pytest.raises(InvalidDataError):
