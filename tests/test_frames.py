@@ -1436,6 +1436,17 @@ class TestPriorityUpdateFrame:
             b'\x00\x00\x00\x04'
         )
 
+    @pytest.mark.parametrize('prioritized_stream_id', [0, 0x80000000])
+    def test_priority_update_frame_rejects_zero_prioritized_stream_id_on_serialize(
+        self, prioritized_stream_id
+    ):
+        f = PriorityUpdateFrame(
+            prioritized_stream_id=prioritized_stream_id,
+            priority_field_value='u=1',
+        )
+        with pytest.raises(InvalidDataError):
+            f.serialize()
+
     def test_priority_update_frame_parses_properly(self):
         f = decode_frame(self.payload)
 
