@@ -9,6 +9,8 @@ Unreleased
 - Reject a zero prioritized element ID when serializing ``PriorityUpdateFrame``.
 - Reject non-empty SETTINGS acknowledgements at serialization time, even
   when the flags or settings were changed after construction.
+- Reject a ``WindowUpdateFrame`` window increment outside 1 to 2^31-1 at
+  serialization time instead of silently masking it.
 
 6.2.1 (2026-12-21)
 ------------------
