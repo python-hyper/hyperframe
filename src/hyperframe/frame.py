@@ -368,7 +368,9 @@ class DataFrame(Padding, Frame):
             # Account for extra 1-byte padding length field, which is still
             # present if possibly zero-valued.
             padding_len = self.pad_length + 1
-        return len(self.data) + padding_len
+        # A typed memoryview's length counts elements, not wire bytes.
+        data_len = len(self.data) if type(self.data) is bytes else memoryview(self.data).nbytes
+        return data_len + padding_len
 
 
 class PriorityFrame(Priority, Frame):

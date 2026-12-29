@@ -311,6 +311,19 @@ class TestDataFrame:
 
         assert f.flow_controlled_length == 8
 
+    @pytest.mark.parametrize('padded', [False, True])
+    def test_data_frame_flow_control_counts_bytes_before_serialization(self, padded):
+        f = DataFrame(1, data=memoryview(b'testdata').cast('H'))
+        if padded:
+            f.flags.add('PADDED')
+            f.pad_length = 3
+
+        length = f.flow_controlled_length
+        wire = f.serialize()
+
+        assert length == len(wire) - 9
+        assert f.flow_controlled_length == length
+
     def test_data_frame_comes_on_a_stream(self):
         with pytest.raises(InvalidDataError):
             DataFrame(0)
