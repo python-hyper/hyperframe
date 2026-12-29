@@ -1017,6 +1017,16 @@ class TestWindowUpdateFrame:
         with pytest.raises(InvalidDataError):
             decode_frame(WindowUpdateFrame(2**31).serialize())
 
+    @pytest.mark.parametrize('increment', [0, -1, 2**31, 2**32])
+    def test_window_update_invalid_increment_serialization_errors(self, increment):
+        # RFC 9113 Section 6.9: the increment is a 31-bit value and 0 is a
+        # PROTOCOL_ERROR. Parsing already rejects these; serializing must
+        # not silently mask them into a different (or invalid) increment.
+        f = WindowUpdateFrame(1)
+        f.window_increment = increment
+        with pytest.raises(InvalidDataError):
+            f.serialize()
+
     def test_window_update_frame_with_reserved_bit_set_parses_properly(self):
         s = b'\x00\x00\x04\x08\x00\x00\x00\x00\x80\x00\x00\x02\x00'
         f = decode_frame(s)

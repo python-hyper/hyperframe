@@ -764,10 +764,17 @@ class WindowUpdateFrame(Frame):
     def _body_repr(self) -> str:
         return f"window_increment={self.window_increment}"
 
+    def _validate_data(self) -> None:
+        # RFC 9113 Section 6.9: the increment is 31 bits and 0 is a
+        # PROTOCOL_ERROR. Reject rather than mask, which would silently
+        # change the requested increment.
+        if not 1 <= self.window_increment <= 2**31 - 1:
+            msg = "WINDOW_UPDATE increment must be between 1 to 2^31-1"
+            raise InvalidDataError(msg)
+
     def serialize_body(self) -> bytes:
-        return _STRUCT_L.pack(
-            self.window_increment & 0x7FFFFFFF, # mask off the reserved bit, RFC 9113, Section 6.9
-        )
+        self._validate_data()
+        return _STRUCT_L.pack(self.window_increment)
 
     def parse_body(self, data: memoryview) -> None:
         if len(data) > self.BODY_SIZE:
@@ -784,9 +791,7 @@ class WindowUpdateFrame(Frame):
         # mask off the reserved bit, RFC 9113, Section 6.9
         self.window_increment = self.window_increment & 0x7FFFFFFF
 
-        if not 1 <= self.window_increment <= 2**31-1:
-            msg = "WINDOW_UPDATE increment must be between 1 to 2^31-1"
-            raise InvalidDataError(msg)
+        self._validate_data()
 
 
 class HeadersFrame(Padding, Priority, Frame):
