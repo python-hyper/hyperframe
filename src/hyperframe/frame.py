@@ -581,7 +581,8 @@ class PushPromiseFrame(Padding, Frame):
     def _body_repr(self) -> str:
         return f"promised_stream_id={self.promised_stream_id}, data={_raw_data_repr(self.data)}"
 
-    def _validate_promised_stream_id(self, promised_stream_id: int) -> None:
+    def _validate_data(self) -> None:
+        promised_stream_id = self.promised_stream_id & 0x7FFFFFFF  # mask off the reserved bit, RFC 9113, Section 6.6
         # The promised stream must be idle; the associated stream
         # already exists, so it cannot be promised (RFC 9113,
         # Sections 5.1.1 and 6.6).
@@ -590,11 +591,10 @@ class PushPromiseFrame(Padding, Frame):
             raise InvalidDataError(msg)
 
     def serialize_body(self) -> bytes:
-        promised_stream_id = self.promised_stream_id & 0x7FFFFFFF  # mask off the reserved bit, RFC 9113, Section 6.6
-        self._validate_promised_stream_id(promised_stream_id)
+        self._validate_data()
 
         padding_data = self.serialize_padding_data()
-        data = _STRUCT_L.pack(promised_stream_id)
+        data = _STRUCT_L.pack(self.promised_stream_id & 0x7FFFFFFF) # mask off the reserved bit, RFC 9113, Section 6.6
 
         if not padding_data:
             return b"".join((data, self.data))
@@ -620,7 +620,7 @@ class PushPromiseFrame(Padding, Frame):
         # mask off the reserved bit, RFC 9113, Section 6.6
         self.promised_stream_id &= 0x7FFFFFFF
 
-        self._validate_promised_stream_id(self.promised_stream_id)
+        self._validate_data()
 
         if self.pad_length:
             padded_data_length = len(data) - padding_data_length - _STRUCT_L.size
