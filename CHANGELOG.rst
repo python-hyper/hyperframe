@@ -11,6 +11,8 @@ Unreleased
   when the flags or settings were changed after construction.
 - Reject a ``WindowUpdateFrame`` window increment outside 1 to 2^31-1 at
   serialization time instead of silently masking it.
+- Reject a ``PushPromiseFrame`` promised stream ID that is zero, odd or equal
+  to the frame's own stream ID at serialization time.
 
 6.2.1 (2026-12-21)
 ------------------
