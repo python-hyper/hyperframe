@@ -65,7 +65,7 @@ You use it like this:
     f.data = b'some binary data'
     f.flags.add('END_STREAM')
     f.flags.add('PADDED')
-    f.padding_length = 30
+    f.pad_length = 30
 
     data = f.serialize()
 
