@@ -775,21 +775,32 @@ class TestPushPromiseFrame:
         new_frame = decode_frame(data)
         assert new_frame.data == b''
 
-    def test_push_promise_frame_invalid(self):
-        data = PushPromiseFrame(1, 0).serialize()
-        with pytest.raises(InvalidDataError):
-            decode_frame(data)
-
-        data = PushPromiseFrame(1, 3).serialize()
-        with pytest.raises(InvalidDataError):
-            decode_frame(data)
-
-    def test_push_promise_frame_promised_id_equal_to_stream_id_rejected(self):
+    @pytest.mark.parametrize('stream_id, promised_stream_id', [
+        (1, 0),
+        (1, 3),
         # The promised stream must be idle (RFC 9113 Sections 5.1.1, 6.6);
         # the associated stream already exists, so promising it is invalid.
-        data = PushPromiseFrame(2, 2).serialize()
+        (2, 2),
+    ])
+    def test_push_promise_frame_invalid(self, stream_id, promised_stream_id):
+        data = (
+            b'\x00\x00\x04\x05\x00' +
+            struct.pack('!L', stream_id) +
+            struct.pack('!L', promised_stream_id)
+        )
         with pytest.raises(InvalidDataError):
             decode_frame(data)
+
+    @pytest.mark.parametrize('stream_id, promised_stream_id', [
+        (1, 0),
+        (1, 0x80000000),
+        (1, 3),
+        (2, 2),
+    ])
+    def test_push_promise_frame_invalid_serialization_errors(self, stream_id, promised_stream_id):
+        f = PushPromiseFrame(stream_id, promised_stream_id)
+        with pytest.raises(InvalidDataError):
+            f.serialize()
 
     def test_short_push_promise_errors(self):
         s = (
